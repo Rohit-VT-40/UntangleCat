@@ -20,7 +20,7 @@ namespace UntangleCat.UI
                 if (_cachedFont == null)
                 {
                     _cachedFont = Font.CreateDynamicFontFromOSFont(
-                        new[] { "Segoe UI Semibold", "Segoe UI", "Arial", "Helvetica" }, 24);
+                        new[] { "Roboto-Medium", "Roboto", "sans-serif", "Segoe UI Semibold", "Segoe UI", "Arial", "Helvetica" }, 24);
                     if (_cachedFont == null)
                     {
                         _cachedFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");

@@ -324,9 +324,14 @@ namespace UntangleCat.Core
                 _isPanDragging = false;
             }
 
-            if (!_isPanDragging && !IsPointerOverUI(screenPos))
+            bool isTouch = Pointer.current is Touchscreen;
+            if (!_isPanDragging && !IsPointerOverUI(screenPos) && (!isTouch || Pointer.current.press.isPressed))
             {
                 UpdateHover(screenPos);
+            }
+            else if (isTouch && !Pointer.current.press.isPressed)
+            {
+                SetHoveredStrand(-1);
             }
         }
 

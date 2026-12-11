@@ -91,6 +91,9 @@ namespace UntangleCat.Core
 
         public void SetupAndStart()
         {
+            Application.targetFrameRate = 60;
+            Screen.orientation = ScreenOrientation.Portrait;
+
             Camera mainCam = Camera.main;
 
             var audioGo = new GameObject("AudioManager");

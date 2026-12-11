@@ -8,7 +8,7 @@ namespace UntangleCat.Visuals
     /// </summary>
     public class TabletopBackground : MonoBehaviour
     {
-        private const float WoodTileWorldSize = 8f;
+        private const float WoodTilesPerScreenHeight = 1.60f; // 1.60 * 9 = 14.4 planks tall on every stage
         private const float MatPaddingX = 1.65f;
         private const float MatPaddingY = 1.65f;
         private const float MinMatWidth = 4.80f;
@@ -212,10 +212,14 @@ namespace UntangleCat.Visuals
                 new Vector3(-hx,  hy, 0f)
             };
 
-            float uMin = (camPos.x - hx) / WoodTileWorldSize;
-            float uMax = (camPos.x + hx) / WoodTileWorldSize;
-            float vMin = (camPos.y - hy) / WoodTileWorldSize;
-            float vMax = (camPos.y + hy) / WoodTileWorldSize;
+            float tileWorldSize = (ortho * 2f) / WoodTilesPerScreenHeight;
+            float uSpan = w / tileWorldSize;
+            float vSpan = h / tileWorldSize;
+
+            float uMin = 0.5f - uSpan * 0.5f;
+            float uMax = 0.5f + uSpan * 0.5f;
+            float vMin = 0.5f - vSpan * 0.5f;
+            float vMax = 0.5f + vSpan * 0.5f;
             _woodMesh.uv = new[]
             {
                 new Vector2(uMin, vMin),
@@ -288,19 +292,20 @@ namespace UntangleCat.Visuals
             float matBottom = matCenter.y - matH * 0.5f;
             float matTop = matCenter.y + matH * 0.5f;
 
-            float propUnit = Mathf.Clamp(Mathf.Min(halfW, ortho) * 0.28f, 0.95f, 1.45f);
+            float propUnit = Mathf.Min(halfW, ortho) * 0.28f;
+            float edgePad = propUnit * 0.025f;
             float hudTopMargin = ortho * 0.18f;
             float hudBotMargin = ortho * 0.21f;
 
             if (_leavesTl != null)
             {
-                _leavesTl.transform.position = new Vector3(camLeft - 0.03f, camTop + 0.03f, 7f);
+                _leavesTl.transform.position = new Vector3(camLeft - edgePad, camTop + edgePad, 7f);
                 _leavesTl.transform.localScale = Vector3.one * (propUnit * 2.25f);
             }
 
             if (_clothBr != null)
             {
-                _clothBr.transform.position = new Vector3(camRight + 0.03f, camBottom - 0.03f, 7f);
+                _clothBr.transform.position = new Vector3(camRight + edgePad, camBottom - edgePad, 7f);
                 _clothBr.transform.localScale = Vector3.one * (propUnit * 2.65f);
             }
 
