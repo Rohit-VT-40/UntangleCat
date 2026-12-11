@@ -69,10 +69,10 @@ namespace UntangleCat.Editor
 
         private static bool IsOnDot(Vector2 pos, out (int, int) grid)
         {
-            int gx = Mathf.RoundToInt(pos.x / LevelCatalog.GridStep);
-            int gy = Mathf.RoundToInt(pos.y / LevelCatalog.GridStep);
-            grid = (gx, gy);
-            Vector2 snapped = LevelCatalog.Dot(gx, gy);
+            int hx = Mathf.RoundToInt((pos.x / LevelCatalog.GridStep) * 2f);
+            int hy = Mathf.RoundToInt((pos.y / LevelCatalog.GridStep) * 2f);
+            grid = (hx, hy);
+            Vector2 snapped = new Vector2((hx * 0.5f) * LevelCatalog.GridStep, (hy * 0.5f) * LevelCatalog.GridStep);
             return Vector2.Distance(pos, snapped) < 0.001f;
         }
 

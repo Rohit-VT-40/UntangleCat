@@ -28,7 +28,7 @@ namespace UntangleCat.Core
         private LevelData _currentLevel;
         private int _currentStage = 1;
         private int _lives;
-        private int _currentMaxLives = 4;
+        private int _currentMaxLives = 3;
         private int _mistakes;
         private int _moves;
         private bool _roundEnded;
@@ -123,6 +123,17 @@ namespace UntangleCat.Core
             _hud.OnRetryClicked += HandleRetry;
             _hud.OnNextStageClicked += HandleNextStage;
             _hud.OnHomePlayClicked += HandleHomePlay;
+
+#if UNITY_EDITOR
+            int testStage = UnityEditor.EditorPrefs.GetInt("UntangleCat_EditorPlayStage", 0);
+            if (testStage > 0)
+            {
+                UnityEditor.EditorPrefs.DeleteKey("UntangleCat_EditorPlayStage");
+                _hud.ShowHomePage(false, testStage);
+                LoadStage(testStage);
+                return;
+            }
+#endif
 
             _board.SetInputLocked(true);
             _hud.ShowHomePage(true, ProgressService.HighestUnlockedStage);

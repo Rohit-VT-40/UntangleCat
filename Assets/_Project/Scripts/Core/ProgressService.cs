@@ -1,5 +1,6 @@
-using System;
+    using System;
 using UnityEngine;
+using UntangleCat.Data;
 
 namespace UntangleCat.Core
 {
@@ -9,13 +10,13 @@ namespace UntangleCat.Core
     public static class ProgressService
     {
         private const string SaveKey = "UntangleCat_Progress_v1";
-        private const int TotalStages = 30;
+        private static int TotalStages => Mathf.Max(30, LevelCatalog.TotalStages);
 
         [Serializable]
         private class ProgressData
         {
             public int highestUnlockedStage = 1;
-            public int[] starsPerStage = new int[TotalStages];
+            public int[] starsPerStage = new int[30];
             public bool soundEnabled = true;
             public bool hapticsEnabled = true;
         }
@@ -64,13 +65,15 @@ namespace UntangleCat.Core
         public static int GetStars(int stageNumber)
         {
             if (stageNumber < 1 || stageNumber > TotalStages) return 0;
+            EnsureCapacity();
             return Mathf.Clamp(Data.starsPerStage[stageNumber - 1], 0, 3);
         }
 
         public static int GetTotalStars()
         {
+            EnsureCapacity();
             int sum = 0;
-            for (int i = 0; i < TotalStages; i++)
+            for (int i = 0; i < Data.starsPerStage.Length; i++)
             {
                 sum += Mathf.Clamp(Data.starsPerStage[i], 0, 3);
             }
@@ -80,6 +83,7 @@ namespace UntangleCat.Core
         public static void RecordStageClear(int stageNumber, int earnedStars)
         {
             if (stageNumber < 1 || stageNumber > TotalStages) return;
+            EnsureCapacity();
 
             int clampedStars = Mathf.Clamp(earnedStars, 1, 3);
             if (clampedStars > Data.starsPerStage[stageNumber - 1])
@@ -99,6 +103,20 @@ namespace UntangleCat.Core
         {
             _cached = new ProgressData();
             Save();
+        }
+
+        private static void EnsureCapacity()
+        {
+            int count = TotalStages;
+            if (_cached != null && (_cached.starsPerStage == null || _cached.starsPerStage.Length < count))
+            {
+                int[] resized = new int[count];
+                if (_cached.starsPerStage != null)
+                {
+                    Array.Copy(_cached.starsPerStage, resized, _cached.starsPerStage.Length);
+                }
+                _cached.starsPerStage = resized;
+            }
         }
 
         private static void Load()

@@ -11,10 +11,14 @@ namespace UntangleCat.Data
     {
         public int stageNumber;
         public string stageName;
-        public int maxLives = 4;
+        public int maxLives = 3;
+        public int gridCols;
+        public int gridRows;
+        public int gridRx;
+        public int gridRy;
         public List<YarnStrandData> strands = new List<YarnStrandData>();
 
-        public LevelData(int stageNumber, string stageName, int maxLives = 4)
+        public LevelData(int stageNumber, string stageName, int maxLives = 3)
         {
             this.stageNumber = stageNumber;
             this.stageName = stageName;

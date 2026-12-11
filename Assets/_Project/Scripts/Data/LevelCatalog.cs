@@ -10,8 +10,11 @@ namespace UntangleCat.Data
     /// </summary>
     public static class LevelCatalog
     {
-        public const int TotalStages = 30;
+        public const int BuiltInStageCount = 30;
         public const float GridStep = 0.80f;
+        public const string LevelsResourceFolder = "Levels";
+
+        public static int TotalStages => GetTotalStages();
 
         private static readonly string[] StageNames =
         {
@@ -47,9 +50,44 @@ namespace UntangleCat.Data
             "Grand Cat Finale"
         };
 
-        private static readonly LevelData[] _stageCache = new LevelData[TotalStages];
+        private static readonly Dictionary<int, LevelData> _stageCache = new Dictionary<int, LevelData>();
+        private static int _cachedTotalStages = -1;
         private static List<LevelData> _levels;
         private static readonly float[] ControlOffsets = { 0.55f, -0.55f, 1.10f, -1.10f, 1.70f, -1.70f, 2.35f, -2.35f, 3.0f, -3.0f };
+
+        public static string GetLevelResourcePath(int stageNumber) => $"{LevelsResourceFolder}/Level_{stageNumber:000}";
+
+        public static int GetTotalStages()
+        {
+            if (_cachedTotalStages > 0) return _cachedTotalStages;
+
+            int count = BuiltInStageCount;
+            while (count < 2000 && Resources.Load<TextAsset>(GetLevelResourcePath(count + 1)) != null)
+            {
+                count++;
+            }
+            _cachedTotalStages = count;
+            return _cachedTotalStages;
+        }
+
+        public static void ClearCache(int? stageNumber = null)
+        {
+            _levels = null;
+            _cachedTotalStages = -1;
+            if (stageNumber.HasValue)
+            {
+                _stageCache.Remove(stageNumber.Value);
+            }
+            else
+            {
+                _stageCache.Clear();
+            }
+        }
+
+        public static bool HasCustomJson(int stageNumber)
+        {
+            return Resources.Load<TextAsset>(GetLevelResourcePath(stageNumber)) != null;
+        }
 
         public static IReadOnlyList<LevelData> GetAllLevels()
         {
@@ -62,26 +100,66 @@ namespace UntangleCat.Data
 
         public static LevelData GetLevel(int stageNumber)
         {
-            int index = Mathf.Clamp(stageNumber - 1, 0, TotalStages - 1);
-            if (_stageCache[index] == null)
+            int stage = Mathf.Clamp(stageNumber, 1, TotalStages);
+            if (_stageCache.TryGetValue(stage, out LevelData cached) && cached != null)
             {
-                _stageCache[index] = CreateStage(index + 1);
+                return cached;
             }
-            return _stageCache[index];
+
+            LevelData loaded = TryLoadFromJsonResource(stage) ?? CreateStage(Mathf.Clamp(stage, 1, BuiltInStageCount));
+            _stageCache[stage] = loaded;
+            return loaded;
+        }
+
+        public static LevelData GetBuiltInLevel(int stageNumber)
+        {
+            int stage = Mathf.Clamp(stageNumber, 1, BuiltInStageCount);
+            return CreateStage(stage);
         }
 
         public static string GetStageName(int stageNumber)
         {
-            int index = Mathf.Clamp(stageNumber - 1, 0, StageNames.Length - 1);
-            return StageNames[index];
+            if (_stageCache.TryGetValue(stageNumber, out LevelData cached) && cached != null && !string.IsNullOrEmpty(cached.stageName))
+            {
+                return cached.stageName;
+            }
+            if (stageNumber >= 1 && stageNumber <= StageNames.Length)
+            {
+                return StageNames[stageNumber - 1];
+            }
+            return $"Stage {stageNumber}";
         }
 
         public static Vector2 Dot(int gx, int gy) => new Vector2(gx * GridStep, gy * GridStep);
 
+        private static LevelData TryLoadFromJsonResource(int stageNumber)
+        {
+            TextAsset asset = Resources.Load<TextAsset>(GetLevelResourcePath(stageNumber));
+            if (asset == null || string.IsNullOrEmpty(asset.text)) return null;
+
+            try
+            {
+                LevelData data = JsonUtility.FromJson<LevelData>(asset.text);
+                if (data == null) return null;
+                data.stageNumber = stageNumber;
+                if (string.IsNullOrEmpty(data.stageName))
+                {
+                    data.stageName = stageNumber <= StageNames.Length ? StageNames[stageNumber - 1] : $"Stage {stageNumber}";
+                }
+                if (data.strands == null) data.strands = new List<YarnStrandData>();
+                return data;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
         private static void BuildAllLevels()
         {
-            var list = new List<LevelData>(TotalStages);
-            for (int i = 1; i <= TotalStages; i++)
+            int total = TotalStages;
+            var list = new List<LevelData>(total);
+            for (int i = 1; i <= total; i++)
             {
                 list.Add(GetLevel(i));
             }
@@ -90,7 +168,7 @@ namespace UntangleCat.Data
 
         private static LevelData CreateStage(int stage)
         {
-            var lvl = new LevelData(stage, StageNames[stage - 1], 4);
+            var lvl = new LevelData(stage, StageNames[stage - 1], 3);
 
             switch (stage)
             {
