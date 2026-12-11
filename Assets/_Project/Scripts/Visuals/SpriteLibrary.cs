@@ -121,23 +121,23 @@ namespace UntangleCat.Visuals
 
         private static float CatHeadSdf(float x, float y)
         {
-            // Clean circular cat head silhouette
-            float head = Vector2.Distance(new Vector2(x, y + 0.06f), Vector2.zero) - 0.66f;
-            // Left and right rounded cat ears anchored neatly onto the circular rim
+            // Plump circular cat head silhouette (slightly larger & distinctly round)
+            float head = Vector2.Distance(new Vector2(x, y + 0.05f), Vector2.zero) - 0.72f;
+            // Compact, cute cat ears perched neatly on the upper crown of the circle
             float leftEar = RoundedTriangleSdf(
                 new Vector2(x, y),
-                new Vector2(-0.52f, 0.24f),
-                new Vector2(-0.46f, 0.78f),
-                new Vector2(-0.12f, 0.48f),
-                0.075f);
+                new Vector2(-0.51f, 0.42f),
+                new Vector2(-0.44f, 0.77f),
+                new Vector2(-0.18f, 0.58f),
+                0.055f);
             float rightEar = RoundedTriangleSdf(
                 new Vector2(x, y),
-                new Vector2(0.52f, 0.24f),
-                new Vector2(0.46f, 0.78f),
-                new Vector2(0.12f, 0.48f),
-                0.075f);
+                new Vector2(0.51f, 0.42f),
+                new Vector2(0.44f, 0.77f),
+                new Vector2(0.18f, 0.58f),
+                0.055f);
 
-            return SmoothMin(head, Mathf.Min(leftEar, rightEar), 0.055f);
+            return SmoothMin(head, Mathf.Min(leftEar, rightEar), 0.032f);
         }
 
         private static Sprite BuildCatFaceOverlaySprite()
@@ -159,9 +159,9 @@ namespace UntangleCat.Visuals
                     float nx = (x + 0.5f) / size * 2f - 1f;
                     Color outCol = Color.clear;
 
-                    // Inner ears
-                    float dLeftEar = RoundedTriangleSdf(new Vector2(nx, ny), new Vector2(-0.44f, 0.35f), new Vector2(-0.43f, 0.66f), new Vector2(-0.20f, 0.48f), 0.04f);
-                    float dRightEar = RoundedTriangleSdf(new Vector2(nx, ny), new Vector2(0.44f, 0.35f), new Vector2(0.43f, 0.66f), new Vector2(0.20f, 0.48f), 0.04f);
+                    // Inner ears (compact to fit smaller cute ears)
+                    float dLeftEar = RoundedTriangleSdf(new Vector2(nx, ny), new Vector2(-0.43f, 0.49f), new Vector2(-0.41f, 0.70f), new Vector2(-0.24f, 0.59f), 0.028f);
+                    float dRightEar = RoundedTriangleSdf(new Vector2(nx, ny), new Vector2(0.43f, 0.49f), new Vector2(0.41f, 0.70f), new Vector2(0.24f, 0.59f), 0.028f);
                     float earAlpha = SmoothStep(0.015f, -0.015f, Mathf.Min(dLeftEar, dRightEar));
                     outCol = AlphaOver(outCol, new Color(innerEarCol.r, innerEarCol.g, innerEarCol.b, innerEarCol.a * earAlpha));
 
@@ -622,31 +622,31 @@ namespace UntangleCat.Visuals
                     if (patternIdx == 0)
                     {
                         // Signature calico left ear + curved forehead patch
-                        float patch = EllipsoidSdf(new Vector2(nx + 0.36f, ny - 0.34f), new Vector2(0.42f, 0.45f));
+                        float patch = EllipsoidSdf(new Vector2(nx + 0.36f, ny - 0.36f), new Vector2(0.46f, 0.48f));
                         alpha = SmoothStep(0.025f, -0.025f, patch) * 0.92f;
                     }
                     else if (patternIdx == 1)
                     {
                         // Signature calico right ear + curved forehead patch
-                        float patch = EllipsoidSdf(new Vector2(nx - 0.36f, ny - 0.34f), new Vector2(0.42f, 0.45f));
+                        float patch = EllipsoidSdf(new Vector2(nx - 0.36f, ny - 0.36f), new Vector2(0.46f, 0.48f));
                         alpha = SmoothStep(0.025f, -0.025f, patch) * 0.92f;
                     }
                     else if (patternIdx == 2)
                     {
                         // Dual ear cap + tabby forehead stripes
-                        float leftCap = EllipsoidSdf(new Vector2(nx + 0.38f, ny - 0.46f), new Vector2(0.32f, 0.36f));
-                        float rightCap = EllipsoidSdf(new Vector2(nx - 0.38f, ny - 0.46f), new Vector2(0.32f, 0.36f));
-                        float s1 = SegmentDist(new Vector2(nx, ny), new Vector2(0f, 0.46f), new Vector2(0f, 0.25f)) - 0.034f;
-                        float s2 = SegmentDist(new Vector2(nx, ny), new Vector2(-0.13f, 0.43f), new Vector2(-0.11f, 0.26f)) - 0.026f;
-                        float s3 = SegmentDist(new Vector2(nx, ny), new Vector2(0.13f, 0.43f), new Vector2(0.11f, 0.26f)) - 0.026f;
+                        float leftCap = EllipsoidSdf(new Vector2(nx + 0.38f, ny - 0.48f), new Vector2(0.35f, 0.38f));
+                        float rightCap = EllipsoidSdf(new Vector2(nx - 0.38f, ny - 0.48f), new Vector2(0.35f, 0.38f));
+                        float s1 = SegmentDist(new Vector2(nx, ny), new Vector2(0f, 0.52f), new Vector2(0f, 0.30f)) - 0.034f;
+                        float s2 = SegmentDist(new Vector2(nx, ny), new Vector2(-0.13f, 0.49f), new Vector2(-0.11f, 0.31f)) - 0.026f;
+                        float s3 = SegmentDist(new Vector2(nx, ny), new Vector2(0.13f, 0.49f), new Vector2(0.11f, 0.31f)) - 0.026f;
                         float d = Mathf.Min(Mathf.Min(leftCap, rightCap), Mathf.Min(s1, Mathf.Min(s2, s3)));
                         alpha = SmoothStep(0.022f, -0.022f, d) * 0.90f;
                     }
                     else
                     {
                         // Left calico patch + cute lower-right cheek spot
-                        float patch = EllipsoidSdf(new Vector2(nx + 0.38f, ny - 0.36f), new Vector2(0.39f, 0.43f));
-                        float cheekSpot = EllipsoidSdf(new Vector2(nx - 0.44f, ny + 0.22f), new Vector2(0.20f, 0.16f));
+                        float patch = EllipsoidSdf(new Vector2(nx + 0.38f, ny - 0.38f), new Vector2(0.43f, 0.46f));
+                        float cheekSpot = EllipsoidSdf(new Vector2(nx - 0.46f, ny + 0.22f), new Vector2(0.22f, 0.18f));
                         alpha = SmoothStep(0.025f, -0.025f, Mathf.Min(patch, cheekSpot)) * 0.92f;
                     }
 

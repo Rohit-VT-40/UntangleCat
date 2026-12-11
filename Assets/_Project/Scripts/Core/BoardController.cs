@@ -19,7 +19,7 @@ namespace UntangleCat.Core
     public class BoardController : MonoBehaviour
     {
         public const float GridStep = 0.80f;
-        private const float TapHitRadius = 0.47f;
+        private const float TapHitRadius = 0.48f;
         private const float SlideDuration = 0.46f;
         private const float MinZoom = 1.0f;
         private const float MaxZoom = 2.4f;
