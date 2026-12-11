@@ -1,8 +1,10 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using UntangleCat.Audio;
 using UntangleCat.Core;
 using UntangleCat.Data;
 using UntangleCat.Visuals;
@@ -21,29 +23,42 @@ namespace UntangleCat.UI
         private static readonly Color AccentAmberDark = new Color(0.76f, 0.45f, 0.02f, 1f);
         private static readonly Color CardWhite = new Color(1.0f, 0.995f, 0.985f, 1f);
         private static readonly Color CardLip = new Color(0.87f, 0.82f, 0.77f, 1f);
-        private static readonly Color HeartActive = new Color(0.96f, 0.28f, 0.42f, 1f);
+        private static readonly Color HeartActive = new Color(1.0f, 0.28f, 0.45f, 1f);
+        private static readonly Color HeartRimActive = new Color(0.66f, 0.12f, 0.26f, 1f);
         private static readonly Color HeartEmpty = new Color(0.86f, 0.82f, 0.80f, 1f);
+        private static readonly Color HeartRimEmpty = new Color(0.70f, 0.66f, 0.64f, 1f);
         private static readonly Color StarGold = new Color(1.0f, 0.74f, 0.10f, 1f);
         private static readonly Color StarEmpty = new Color(0.84f, 0.81f, 0.78f, 1f);
+        private static readonly Color SceneHeartActive = Color.white;
+        private static readonly Color SceneHeartEmpty = new Color(0.52f, 0.48f, 0.46f, 0.45f);
 
-        public event Action OnUndoClicked;
+        public event Action OnPrevClicked;
         public event Action OnHintClicked;
-        public event Action OnResetClicked;
+        public event Action OnNextClicked;
         public event Action OnRetryClicked;
         public event Action OnNextStageClicked;
-        public event Action OnSoundToggled;
-        public event Action<int> OnStageSelected;
+        public event Action OnHomePlayClicked;
+        public event Action OnZoomInClicked;
+        public event Action OnZoomOutClicked;
+
+        private class HeartSlot
+        {
+            public Transform Root;
+            public Image Rim;
+            public Image Fill;
+            public Image Shine;
+        }
 
         private Text _stagePillText;
-        private Text _yarnsLeftText;
-        private Text _soundBtnText;
-        private readonly List<Image> _heartIcons = new List<Image>();
+        private readonly List<HeartSlot> _heartSlots = new List<HeartSlot>();
         private readonly Coroutine[] _heartCoroutines = new Coroutine[4];
         private int _lastLives = 4;
 
-        private Button _undoBtn;
+        private Button _prevBtn;
         private Button _hintBtn;
-        private Button _resetBtn;
+        private Button _nextBtn;
+        private Button _zoomInBtn;
+        private Button _zoomOutBtn;
 
         private RectTransform _toastRect;
         private CanvasGroup _toastGroup;
@@ -52,7 +67,9 @@ namespace UntangleCat.UI
         private Coroutine _starRevealCoroutine;
 
         private GameObject _outOfLivesOverlay;
+        private RectTransform _outOfLivesCardRoot;
         private GameObject _levelCompleteOverlay;
+        private RectTransform _levelCompleteCardRoot;
         private Text _winSubtitleText;
         private Text _winMovesText;
         private Text _winHeartsText;
@@ -60,48 +77,84 @@ namespace UntangleCat.UI
         private Button _winNextBtn;
         private Text _winNextBtnText;
 
-        private GameObject _stageSelectOverlay;
-        private Text _totalStarsText;
-        private readonly List<StageCardRefs> _stageCards = new List<StageCardRefs>();
+        private Canvas _uiCanvas;
+        private GameObject _proceduralTopBar;
+        private GameObject _homeOverlay;
+        private Button _homeOverlayPlayBtn;
+        private Text _homePlayBtnText;
+        private Canvas _sceneCanvas;
+        private GameObject _sceneHomePage;
+        private Button _scenePlayBtn;
+        private GameObject _sceneMainPage;
+        private TMP_Text _sceneLevelTmpText;
+        private Text _sceneLevelUiText;
+        private readonly List<Image> _sceneHeartIcons = new List<Image>();
+        private bool _homeTransitioning;
+        private Coroutine _homeExitCoroutine;
 
-        private class StageCardRefs
-        {
-            public int StageNumber;
-            public Button Btn;
-            public Image Face;
-            public Image Border;
-            public Text NumText;
-            public Text NameText;
-            public GameObject StarsRow;
-            public Image[] Stars;
-            public Image LockIcon;
-        }
+        public int SceneHeartCount => _sceneHeartIcons.Count;
 
         public void Initialize(Camera mainCam)
         {
             BuildMainUICanvas();
+            TryBindSceneUI();
         }
 
         public void UpdateStageHeader(int stageNumber, string stageName)
         {
+            if (_sceneLevelTmpText != null)
+            {
+                _sceneLevelTmpText.text = $"Level {stageNumber:00}";
+            }
+            if (_sceneLevelUiText != null)
+            {
+                _sceneLevelUiText.text = $"Level {stageNumber:00}";
+            }
             if (_stagePillText != null)
             {
-                _stagePillText.text = $"#{stageNumber}  {stageName}";
-            }
-        }
-
-        public void UpdateYarnsLeft(int remaining, int total)
-        {
-            if (_yarnsLeftText != null)
-            {
-                _yarnsLeftText.text = $"{remaining} / {total}";
+                _stagePillText.text = $"Level {stageNumber}";
             }
         }
 
         public void UpdateLives(int currentLives, int maxLives)
         {
-            for (int i = 0; i < _heartIcons.Count; i++)
+            if (_sceneHeartIcons.Count > 0)
             {
+                for (int i = 0; i < _sceneHeartIcons.Count; i++)
+                {
+                    Image heart = _sceneHeartIcons[i];
+                    if (heart == null) continue;
+
+                    bool alive = i < currentLives;
+                    bool justLost = !alive && i < _lastLives;
+                    if (justLost)
+                    {
+                        if (i < _heartCoroutines.Length && _heartCoroutines[i] != null)
+                        {
+                            StopCoroutine(_heartCoroutines[i]);
+                        }
+                        Coroutine c = StartCoroutine(SceneHeartLoseRoutine(heart));
+                        if (i < _heartCoroutines.Length) _heartCoroutines[i] = c;
+                    }
+                    else
+                    {
+                        if (i < _heartCoroutines.Length && _heartCoroutines[i] != null)
+                        {
+                            StopCoroutine(_heartCoroutines[i]);
+                            _heartCoroutines[i] = null;
+                        }
+                        heart.color = alive ? SceneHeartActive : SceneHeartEmpty;
+                        heart.transform.localScale = Vector3.one * (alive ? 1f : 0.80f);
+                        heart.transform.localRotation = Quaternion.identity;
+                    }
+                }
+                _lastLives = currentLives;
+                return;
+            }
+
+            for (int i = 0; i < _heartSlots.Count; i++)
+            {
+                HeartSlot slot = _heartSlots[i];
                 bool alive = i < currentLives;
                 bool justLost = !alive && i < _lastLives;
                 if (justLost)
@@ -110,7 +163,7 @@ namespace UntangleCat.UI
                     {
                         StopCoroutine(_heartCoroutines[i]);
                     }
-                    Coroutine c = StartCoroutine(HeartLoseRoutine(_heartIcons[i]));
+                    Coroutine c = StartCoroutine(HeartLoseRoutine(slot));
                     if (i < _heartCoroutines.Length) _heartCoroutines[i] = c;
                 }
                 else
@@ -120,27 +173,28 @@ namespace UntangleCat.UI
                         StopCoroutine(_heartCoroutines[i]);
                         _heartCoroutines[i] = null;
                     }
-                    _heartIcons[i].color = alive ? HeartActive : HeartEmpty;
-                    _heartIcons[i].transform.localScale = Vector3.one * (alive ? 1f : 0.82f);
-                    _heartIcons[i].transform.localRotation = Quaternion.identity;
+                    slot.Rim.color = alive ? HeartRimActive : HeartRimEmpty;
+                    slot.Fill.color = alive ? HeartActive : HeartEmpty;
+                    slot.Shine.enabled = alive;
+                    slot.Shine.color = new Color(1f, 1f, 1f, alive ? 0.85f : 0f);
+                    slot.Root.localScale = Vector3.one * (alive ? 1f : 0.84f);
+                    slot.Root.localRotation = Quaternion.identity;
                 }
             }
             _lastLives = currentLives;
         }
 
-        public void SetActionStates(bool canUndo, bool canInteract)
+        public void SetActionStates(bool canPrev, bool canNext, bool canInteract)
         {
-            if (_undoBtn != null) _undoBtn.interactable = canInteract && canUndo;
+            if (_prevBtn != null) _prevBtn.interactable = canInteract && canPrev;
             if (_hintBtn != null) _hintBtn.interactable = canInteract;
-            if (_resetBtn != null) _resetBtn.interactable = canInteract;
+            if (_nextBtn != null) _nextBtn.interactable = canInteract && canNext;
         }
 
-        public void RefreshSoundButton(bool soundOn)
+        public void RefreshZoomButtons(float zoom)
         {
-            if (_soundBtnText != null)
-            {
-                _soundBtnText.text = soundOn ? "Sound: ON" : "Sound: OFF";
-            }
+            if (_zoomOutBtn != null) _zoomOutBtn.interactable = zoom > 1.02f;
+            if (_zoomInBtn != null) _zoomInBtn.interactable = zoom < 2.38f;
         }
 
         public void ShowToast(string message)
@@ -151,7 +205,12 @@ namespace UntangleCat.UI
 
         public void ShowOutOfLivesModal(bool visible)
         {
-            if (_outOfLivesOverlay != null) _outOfLivesOverlay.SetActive(visible);
+            if (_outOfLivesOverlay == null) return;
+            _outOfLivesOverlay.SetActive(visible);
+            if (visible && _outOfLivesCardRoot != null)
+            {
+                StartCoroutine(ModalPopRoutine(_outOfLivesCardRoot));
+            }
         }
 
         public void ShowLevelCompleteModal(
@@ -174,7 +233,12 @@ namespace UntangleCat.UI
             _levelCompleteOverlay.SetActive(visible);
             if (!visible) return;
 
-            _winSubtitleText.text = $"LEVEL {stageNumber} / {LevelCatalog.TotalStages} CLEARED!  •  {stageName}";
+            if (_levelCompleteCardRoot != null)
+            {
+                StartCoroutine(ModalPopRoutine(_levelCompleteCardRoot));
+            }
+
+            _winSubtitleText.text = $"LEVEL {stageNumber} CLEARED!";
             if (_winMovesText != null) _winMovesText.text = moves.ToString();
             if (_winHeartsText != null) _winHeartsText.text = $"{livesLeft} / {maxLives}";
             for (int i = 0; i < _winStars.Count; i++)
@@ -189,16 +253,237 @@ namespace UntangleCat.UI
             _starRevealCoroutine = StartCoroutine(StarRevealRoutine(earnedStars, onStarRevealed));
         }
 
-        public void OpenStageSelect(int currentStage)
+        public void ShowHomePage(bool visible, int levelNumber)
         {
-            if (_stageSelectOverlay == null) return;
-            RefreshStageGrid(currentStage);
-            _stageSelectOverlay.SetActive(true);
+            if (_homeExitCoroutine != null)
+            {
+                StopCoroutine(_homeExitCoroutine);
+                _homeExitCoroutine = null;
+            }
+            _homeTransitioning = false;
+
+            if (_sceneHomePage != null || _sceneMainPage != null)
+            {
+                if (_sceneCanvas != null)
+                {
+                    _sceneCanvas.sortingOrder = visible ? 200 : 95;
+                }
+                if (_sceneHomePage != null)
+                {
+                    _sceneHomePage.SetActive(visible);
+                    ResetHomeVisual(_sceneHomePage, _scenePlayBtn);
+                }
+                if (_sceneMainPage != null)
+                {
+                    _sceneMainPage.SetActive(!visible);
+                }
+                if (_proceduralTopBar != null)
+                {
+                    _proceduralTopBar.SetActive(_sceneMainPage == null);
+                }
+                if (_homeOverlay != null) _homeOverlay.SetActive(false);
+                if (_uiCanvas != null) _uiCanvas.gameObject.SetActive(!visible);
+                return;
+            }
+
+            if (_homeOverlay == null) return;
+            if (_homePlayBtnText != null)
+            {
+                _homePlayBtnText.text = $"Level {levelNumber}";
+            }
+            _homeOverlay.SetActive(visible);
+            ResetHomeVisual(_homeOverlay, _homeOverlayPlayBtn);
         }
 
-        public void CloseStageSelect()
+        public void PlayHomeExitTransition(Action onComplete)
         {
-            if (_stageSelectOverlay != null) _stageSelectOverlay.SetActive(false);
+            if (_homeTransitioning) return;
+            _homeTransitioning = true;
+
+            GameObject page = _sceneHomePage != null ? _sceneHomePage : _homeOverlay;
+            Button btn = _sceneHomePage != null ? _scenePlayBtn : _homeOverlayPlayBtn;
+
+            if (page == null)
+            {
+                _homeTransitioning = false;
+                onComplete?.Invoke();
+                return;
+            }
+
+            if (_homeExitCoroutine != null)
+            {
+                StopCoroutine(_homeExitCoroutine);
+            }
+            _homeExitCoroutine = StartCoroutine(HomeExitRoutine(page, btn, onComplete));
+        }
+
+        private static void ResetHomeVisual(GameObject page, Button btn)
+        {
+            if (page != null)
+            {
+                page.transform.localScale = Vector3.one;
+                CanvasGroup cg = page.GetComponent<CanvasGroup>();
+                if (cg != null)
+                {
+                    cg.alpha = 1f;
+                    cg.blocksRaycasts = true;
+                }
+            }
+
+            if (btn != null)
+            {
+                btn.interactable = true;
+                TactileButtonPress press = btn.GetComponent<TactileButtonPress>();
+                if (press != null) press.ResetVisualState();
+                else btn.transform.localScale = Vector3.one;
+            }
+        }
+
+        private IEnumerator HomeExitRoutine(GameObject page, Button btn, Action onComplete)
+        {
+            CanvasGroup cg = page.GetComponent<CanvasGroup>();
+            if (cg == null) cg = page.AddComponent<CanvasGroup>();
+            cg.blocksRaycasts = false;
+
+            TactileButtonPress press = btn != null ? btn.GetComponent<TactileButtonPress>() : null;
+            if (press != null) press.SetOverrideAnimating(true);
+
+            // 1. Snappy squish down
+            if (btn != null)
+            {
+                const float downDur = 0.065f;
+                float t = 0f;
+                float startS = btn.transform.localScale.x;
+                while (t < downDur)
+                {
+                    t += Time.unscaledDeltaTime;
+                    float u = Mathf.Clamp01(t / downDur);
+                    float s = Mathf.Lerp(startS, 0.87f, u * u);
+                    btn.transform.localScale = Vector3.one * s;
+                    yield return null;
+                }
+
+                // 2. Springy bounce overshoot up
+                const float popDur = 0.14f;
+                t = 0f;
+                while (t < popDur)
+                {
+                    t += Time.unscaledDeltaTime;
+                    float u = Mathf.Clamp01(t / popDur);
+                    float s = u < 0.55f
+                        ? Mathf.Lerp(0.87f, 1.13f, 1f - Mathf.Pow(1f - u / 0.55f, 2f))
+                        : Mathf.Lerp(1.13f, 1.0f, (u - 0.55f) / 0.45f);
+                    btn.transform.localScale = Vector3.one * s;
+                    yield return null;
+                }
+                btn.transform.localScale = Vector3.one;
+            }
+
+            // 3. Smooth HomePage zoom-fade transition into main game
+            const float fadeDur = 0.17f;
+            float elapsed = 0f;
+            while (elapsed < fadeDur)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float u = Mathf.Clamp01(elapsed / fadeDur);
+                float ease = u * u * (3f - 2f * u);
+                cg.alpha = 1f - ease;
+                page.transform.localScale = Vector3.one * Mathf.Lerp(1f, 1.05f, ease);
+                yield return null;
+            }
+
+            _homeExitCoroutine = null;
+            _homeTransitioning = false;
+            onComplete?.Invoke();
+        }
+
+        private void TryBindSceneUI()
+        {
+            Canvas[] allCanvases = FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < allCanvases.Length; i++)
+            {
+                Canvas c = allCanvases[i];
+                if (_uiCanvas != null && c == _uiCanvas) continue;
+
+                Transform hp = FindChildByName(c.transform, "HomePage");
+                Transform mp = FindChildByName(c.transform, "MainPage");
+                if (hp == null && mp == null) continue;
+
+                _sceneCanvas = c;
+                c.sortingOrder = Mathf.Max(c.sortingOrder, 200);
+
+                if (hp != null)
+                {
+                    _sceneHomePage = hp.gameObject;
+                    Transform playTr = hp.Find("Background/PlayButton");
+                    _scenePlayBtn = playTr != null
+                        ? playTr.GetComponent<Button>()
+                        : hp.GetComponentInChildren<Button>(true);
+
+                    if (_scenePlayBtn != null)
+                    {
+                        TactileButtonPress press = _scenePlayBtn.GetComponent<TactileButtonPress>();
+                        if (press == null) press = _scenePlayBtn.gameObject.AddComponent<TactileButtonPress>();
+                        press.IdlePulse = true;
+                        press.PressScale = 0.90f;
+
+                        _scenePlayBtn.onClick.RemoveListener(HandleScenePlayClicked);
+                        _scenePlayBtn.onClick.AddListener(HandleScenePlayClicked);
+                    }
+                }
+
+                if (mp != null)
+                {
+                    _sceneMainPage = mp.gameObject;
+
+                    Transform levelNoTr = FindChildByName(mp, "LevelNo");
+                    if (levelNoTr != null)
+                    {
+                        _sceneLevelTmpText = levelNoTr.GetComponentInChildren<TMP_Text>(true);
+                        if (_sceneLevelTmpText == null)
+                        {
+                            _sceneLevelUiText = levelNoTr.GetComponentInChildren<Text>(true);
+                        }
+                    }
+
+                    Transform heartParentTr = FindChildByName(mp, "HeartParent");
+                    if (heartParentTr != null)
+                    {
+                        _sceneHeartIcons.Clear();
+                        for (int k = 0; k < heartParentTr.childCount; k++)
+                        {
+                            Image heartImg = heartParentTr.GetChild(k).GetComponent<Image>();
+                            if (heartImg != null)
+                            {
+                                _sceneHeartIcons.Add(heartImg);
+                            }
+                        }
+                        _sceneHeartIcons.Sort((a, b) => a.rectTransform.anchoredPosition.x.CompareTo(b.rectTransform.anchoredPosition.x));
+                    }
+
+                    if (_proceduralTopBar != null)
+                    {
+                        _proceduralTopBar.SetActive(false);
+                    }
+                }
+                break;
+            }
+        }
+
+        private static Transform FindChildByName(Transform root, string targetName)
+        {
+            if (root == null) return null;
+            foreach (Transform child in root.GetComponentsInChildren<Transform>(true))
+            {
+                if (child.name == targetName) return child;
+            }
+            return null;
+        }
+
+        private void HandleScenePlayClicked()
+        {
+            if (_homeTransitioning) return;
+            OnHomePlayClicked?.Invoke();
         }
 
         private void BuildMainUICanvas()
@@ -206,9 +491,9 @@ namespace UntangleCat.UI
             var canvasGo = new GameObject("UICanvas");
             canvasGo.transform.SetParent(transform, false);
 
-            var canvas = canvasGo.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 100;
+            _uiCanvas = canvasGo.AddComponent<Canvas>();
+            _uiCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            _uiCanvas.sortingOrder = 100;
 
             var scaler = canvasGo.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
@@ -222,104 +507,68 @@ namespace UntangleCat.UI
             BuildBottomBar(canvasGo.transform);
             BuildOutOfLivesModal(canvasGo.transform);
             BuildLevelCompleteModal(canvasGo.transform);
-            BuildStageSelectModal(canvasGo.transform);
+            BuildHomeOverlay(canvasGo.transform);
         }
 
         private void BuildTopBar(Transform parent)
         {
             var topBar = UIHelpers.CreateRect("TopBar", parent);
+            _proceduralTopBar = topBar.gameObject;
             topBar.anchorMin = new Vector2(0f, 1f);
             topBar.anchorMax = new Vector2(1f, 1f);
             topBar.pivot = new Vector2(0.5f, 1f);
-            topBar.anchoredPosition = new Vector2(0f, -14f);
-            topBar.sizeDelta = new Vector2(-36f, 56f);
+            topBar.anchoredPosition = new Vector2(0f, -18f);
+            topBar.sizeDelta = new Vector2(-40f, 52f);
 
-            // Left: Stage Pill Button
-            Button stageBtn = UIHelpers.CreateTactileButton(
-                "StagePill",
-                topBar,
-                "#1  First Yarn",
-                CardWhite,
-                CardLip,
-                InkDark,
-                new Vector2(214f, 46f),
-                18,
-                () => OpenStageSelect(GameManager.CurrentStageStatic));
-            var stageRt = stageBtn.GetComponent<RectTransform>();
-            stageRt.anchorMin = new Vector2(0f, 0.5f);
-            stageRt.anchorMax = new Vector2(0f, 0.5f);
-            stageRt.pivot = new Vector2(0f, 0.5f);
-            stageRt.anchoredPosition = Vector2.zero;
-            _stagePillText = stageBtn.GetComponentInChildren<Text>();
+            // Left: Clean Level Pill (only Level number)
+            var levelCard = UIHelpers.CreateShadowedCard("LevelPill", topBar, CardWhite, CardLip, 4f);
+            var levelRoot = levelCard.transform.parent.GetComponent<RectTransform>();
+            levelRoot.anchorMin = new Vector2(0f, 0.5f);
+            levelRoot.anchorMax = new Vector2(0f, 0.5f);
+            levelRoot.pivot = new Vector2(0f, 0.5f);
+            levelRoot.sizeDelta = new Vector2(152f, 48f);
+            levelRoot.anchoredPosition = Vector2.zero;
+            _stagePillText = UIHelpers.CreateText("Label", levelCard.transform, "Level 1", 20, InkDark, FontStyle.Bold, TextAnchor.MiddleCenter);
+            UIHelpers.StretchFill(_stagePillText.rectTransform, 8f);
 
-            // Yarns Left Pill
-            var yarnsCard = UIHelpers.CreateShadowedCard("YarnsLeftCard", topBar, CardWhite, CardLip, 4f);
-            var yarnsRoot = yarnsCard.transform.parent.GetComponent<RectTransform>();
-            yarnsRoot.anchorMin = new Vector2(0f, 0.5f);
-            yarnsRoot.anchorMax = new Vector2(0f, 0.5f);
-            yarnsRoot.pivot = new Vector2(0f, 0.5f);
-            yarnsRoot.sizeDelta = new Vector2(88f, 44f);
-            yarnsRoot.anchoredPosition = new Vector2(224f, 0f);
-            _yarnsLeftText = UIHelpers.CreateText("YarnsLeft", yarnsCard.transform, "0 / 0", 17, InkDark);
-            UIHelpers.StretchFill(_yarnsLeftText.rectTransform, 6f);
-
-            // Center: 4 Hearts Pill
+            // Right: 4 Glossy Candy Hearts Pill
             var livesCard = UIHelpers.CreateShadowedCard("LivesCard", topBar, CardWhite, CardLip, 4f);
             var livesRoot = livesCard.transform.parent.GetComponent<RectTransform>();
-            livesRoot.anchorMin = new Vector2(0.5f, 0.5f);
-            livesRoot.anchorMax = new Vector2(0.5f, 0.5f);
-            livesRoot.sizeDelta = new Vector2(158f, 44f);
+            livesRoot.anchorMin = new Vector2(1f, 0.5f);
+            livesRoot.anchorMax = new Vector2(1f, 0.5f);
+            livesRoot.pivot = new Vector2(1f, 0.5f);
+            livesRoot.sizeDelta = new Vector2(184f, 48f);
             livesRoot.anchoredPosition = Vector2.zero;
 
             var hlg = livesCard.gameObject.AddComponent<HorizontalLayoutGroup>();
             hlg.childAlignment = TextAnchor.MiddleCenter;
-            hlg.spacing = 8f;
+            hlg.spacing = 10f;
             hlg.childControlWidth = false;
             hlg.childControlHeight = false;
 
-            _heartIcons.Clear();
+            _heartSlots.Clear();
             for (int i = 0; i < 4; i++)
             {
-                Image heart = UIHelpers.CreateIcon($"Heart_{i}", livesCard.transform, SpriteLibrary.HeartFilled, HeartActive, new Vector2(22f, 22f));
-                _heartIcons.Add(heart);
+                var slotGo = UIHelpers.CreateRect($"HeartSlot_{i}", livesCard.transform);
+                slotGo.sizeDelta = new Vector2(28f, 28f);
+
+                Image rim = UIHelpers.CreateIcon("Rim", slotGo, SpriteLibrary.HeartFilled, HeartRimActive, new Vector2(28f, 28f));
+                rim.rectTransform.localScale = new Vector3(1.16f, 1.16f, 1f);
+
+                Image fill = UIHelpers.CreateIcon("Fill", slotGo, SpriteLibrary.HeartFilled, HeartActive, new Vector2(26f, 26f));
+
+                Image shine = UIHelpers.CreateIcon("Shine", slotGo, SpriteLibrary.SoftShadow, new Color(1f, 1f, 1f, 0.85f), new Vector2(8f, 5f));
+                shine.rectTransform.anchoredPosition = new Vector2(-5.5f, 4.5f);
+                shine.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 32f);
+
+                _heartSlots.Add(new HeartSlot
+                {
+                    Root = slotGo,
+                    Rim = rim,
+                    Fill = fill,
+                    Shine = shine
+                });
             }
-
-            // Right: Levels & Sound Buttons
-            var rightGroup = UIHelpers.CreateRect("RightButtons", topBar);
-            rightGroup.anchorMin = new Vector2(1f, 0.5f);
-            rightGroup.anchorMax = new Vector2(1f, 0.5f);
-            rightGroup.pivot = new Vector2(1f, 0.5f);
-            rightGroup.sizeDelta = new Vector2(214f, 48f);
-            rightGroup.anchoredPosition = Vector2.zero;
-
-            var rightLayout = rightGroup.gameObject.AddComponent<HorizontalLayoutGroup>();
-            rightLayout.childAlignment = TextAnchor.MiddleRight;
-            rightLayout.spacing = 10f;
-            rightLayout.childControlWidth = false;
-            rightLayout.childControlHeight = false;
-
-            Button soundBtn = UIHelpers.CreateTactileButton(
-                "SoundBtn",
-                rightGroup,
-                "Sound: ON",
-                CardWhite,
-                CardLip,
-                InkDark,
-                new Vector2(106f, 44f),
-                16,
-                () => OnSoundToggled?.Invoke());
-            _soundBtnText = soundBtn.GetComponentInChildren<Text>();
-
-            UIHelpers.CreateTactileButton(
-                "LevelsBtn",
-                rightGroup,
-                "Levels",
-                CardWhite,
-                CardLip,
-                InkDark,
-                new Vector2(92f, 44f),
-                17,
-                () => OpenStageSelect(GameManager.CurrentStageStatic));
         }
 
         private void BuildToast(Transform parent)
@@ -329,30 +578,30 @@ namespace UntangleCat.UI
             _toastRect.anchorMin = new Vector2(0.5f, 1f);
             _toastRect.anchorMax = new Vector2(0.5f, 1f);
             _toastRect.pivot = new Vector2(0.5f, 1f);
-            _toastRect.sizeDelta = new Vector2(540f, 48f);
-            _toastRect.anchoredPosition = new Vector2(0f, -76f);
+            _toastRect.sizeDelta = new Vector2(500f, 48f);
+            _toastRect.anchoredPosition = new Vector2(0f, -84f);
 
             _toastGroup = toastPanel.gameObject.AddComponent<CanvasGroup>();
             _toastGroup.alpha = 0f;
             _toastGroup.blocksRaycasts = false;
 
             var layout = toastPanel.gameObject.AddComponent<HorizontalLayoutGroup>();
-            layout.padding = new RectOffset(20, 20, 8, 8);
+            layout.padding = new RectOffset(18, 18, 8, 8);
             layout.spacing = 10f;
             layout.childAlignment = TextAnchor.MiddleCenter;
             layout.childControlWidth = false;
             layout.childControlHeight = false;
 
-            UIHelpers.CreateIcon("CatWarnIcon", _toastRect, SpriteLibrary.CatBase, new Color(1f, 0.72f, 0.25f), new Vector2(26f, 26f));
+            UIHelpers.CreateIcon("CatWarnIcon", _toastRect, SpriteLibrary.CatBase, new Color(1f, 0.72f, 0.25f), new Vector2(24f, 24f));
             _toastText = UIHelpers.CreateText(
                 "ToastLabel",
                 _toastRect,
-                "Blocked! Another kitty is sitting on that yarn!",
-                19,
+                "Bonk! Another kitty is sitting on that yarn!",
+                18,
                 Color.white,
                 FontStyle.Bold,
                 TextAnchor.MiddleCenter);
-            _toastText.rectTransform.sizeDelta = new Vector2(455f, 34f);
+            _toastText.rectTransform.sizeDelta = new Vector2(420f, 34f);
 
             _toastRect.gameObject.SetActive(false);
         }
@@ -363,25 +612,25 @@ namespace UntangleCat.UI
             bar.anchorMin = new Vector2(0.5f, 0f);
             bar.anchorMax = new Vector2(0.5f, 0f);
             bar.pivot = new Vector2(0.5f, 0f);
-            bar.anchoredPosition = new Vector2(0f, 22f);
-            bar.sizeDelta = new Vector2(460f, 58f);
+            bar.anchoredPosition = new Vector2(0f, 24f);
+            bar.sizeDelta = new Vector2(454f, 58f);
 
             var layout = bar.gameObject.AddComponent<HorizontalLayoutGroup>();
             layout.childAlignment = TextAnchor.MiddleCenter;
-            layout.spacing = 18f;
+            layout.spacing = 16f;
             layout.childControlWidth = false;
             layout.childControlHeight = false;
 
-            _undoBtn = UIHelpers.CreateTactileButton(
-                "UndoBtn",
+            _prevBtn = UIHelpers.CreateTactileButton(
+                "PrevBtn",
                 bar,
-                "Undo",
+                "Prev",
                 CardWhite,
                 CardLip,
                 InkDark,
-                new Vector2(132f, 52f),
+                new Vector2(134f, 54f),
                 20,
-                () => OnUndoClicked?.Invoke());
+                () => OnPrevClicked?.Invoke());
 
             _hintBtn = UIHelpers.CreateTactileButton(
                 "HintBtn",
@@ -390,80 +639,103 @@ namespace UntangleCat.UI
                 AccentAmber,
                 AccentAmberDark,
                 Color.white,
-                new Vector2(142f, 52f),
+                new Vector2(144f, 54f),
                 21,
                 () => OnHintClicked?.Invoke());
 
-            _resetBtn = UIHelpers.CreateTactileButton(
-                "ResetBtn",
+            _nextBtn = UIHelpers.CreateTactileButton(
+                "NextBtn",
                 bar,
-                "Reset",
+                "Next",
                 CardWhite,
                 CardLip,
                 InkDark,
-                new Vector2(132f, 52f),
+                new Vector2(134f, 54f),
                 20,
-                () => OnResetClicked?.Invoke());
+                () => OnNextClicked?.Invoke());
+
+            // Compact bottom-right zoom pill (+ / -)
+            var zoomPill = UIHelpers.CreateShadowedCard("ZoomControls", parent, CardWhite, CardLip, 4f);
+            var zoomRoot = zoomPill.transform.parent.GetComponent<RectTransform>();
+            zoomRoot.anchorMin = new Vector2(1f, 0f);
+            zoomRoot.anchorMax = new Vector2(1f, 0f);
+            zoomRoot.pivot = new Vector2(1f, 0f);
+            zoomRoot.sizeDelta = new Vector2(54f, 108f);
+            zoomRoot.anchoredPosition = new Vector2(-18f, 94f);
+
+            var zv = zoomPill.gameObject.AddComponent<VerticalLayoutGroup>();
+            zv.padding = new RectOffset(5, 5, 5, 5);
+            zv.spacing = 6f;
+            zv.childAlignment = TextAnchor.MiddleCenter;
+            zv.childControlWidth = false;
+            zv.childControlHeight = false;
+
+            _zoomInBtn = UIHelpers.CreateTactileButton(
+                "ZoomInBtn",
+                zoomPill.transform,
+                "+",
+                CardWhite,
+                CardLip,
+                InkDark,
+                new Vector2(44f, 44f),
+                24,
+                () => OnZoomInClicked?.Invoke());
+
+            _zoomOutBtn = UIHelpers.CreateTactileButton(
+                "ZoomOutBtn",
+                zoomPill.transform,
+                "-",
+                CardWhite,
+                CardLip,
+                InkDark,
+                new Vector2(44f, 44f),
+                24,
+                () => OnZoomOutClicked?.Invoke());
         }
 
         private void BuildOutOfLivesModal(Transform parent)
         {
             _outOfLivesOverlay = CreateModalBackdrop("OutOfLivesModal", parent, out RectTransform cardBody);
-            var cardRoot = cardBody.transform.parent.GetComponent<RectTransform>();
-            cardRoot.sizeDelta = new Vector2(460f, 320f);
+            _outOfLivesCardRoot = cardBody.transform.parent.GetComponent<RectTransform>();
+            _outOfLivesCardRoot.sizeDelta = new Vector2(436f, 356f);
 
             var vlg = cardBody.gameObject.AddComponent<VerticalLayoutGroup>();
-            vlg.padding = new RectOffset(32, 32, 28, 28);
+            vlg.padding = new RectOffset(32, 32, 30, 28);
             vlg.spacing = 14f;
             vlg.childAlignment = TextAnchor.MiddleCenter;
             vlg.childControlWidth = true;
             vlg.childControlHeight = false;
 
-            // Cute cat + yarn emblem
+            // Cute dizzy cat + heart emblem
             var emblem = UIHelpers.CreateRect("Emblem", cardBody.transform);
-            emblem.sizeDelta = new Vector2(120f, 64f);
-            var catIcon = UIHelpers.CreateIcon("Cat", emblem, SpriteLibrary.CatBase, new Color(0.98f, 0.72f, 0.20f), new Vector2(58f, 58f));
+            emblem.sizeDelta = new Vector2(140f, 68f);
+            var catIcon = UIHelpers.CreateIcon("Cat", emblem, SpriteLibrary.CatBase, new Color(1.0f, 0.992f, 0.976f), new Vector2(64f, 64f));
             catIcon.rectTransform.anchoredPosition = new Vector2(-24f, 0f);
-            UIHelpers.CreateIcon("CatFace", catIcon.rectTransform, SpriteLibrary.CatFaceOverlay, Color.white, new Vector2(58f, 58f));
-            UIHelpers.CreateIcon("CatEyes", catIcon.rectTransform, SpriteLibrary.CatEyesDizzy, Color.white, new Vector2(58f, 58f));
+            UIHelpers.CreateIcon("CatOutline", catIcon.rectTransform, SpriteLibrary.CatOutlineRing, new Color(0.92f, 0.56f, 0.16f), new Vector2(64f, 64f));
+            UIHelpers.CreateIcon("CatFace", catIcon.rectTransform, SpriteLibrary.CatFaceOverlay, Color.white, new Vector2(64f, 64f));
+            UIHelpers.CreateIcon("CatEyes", catIcon.rectTransform, SpriteLibrary.CatEyesDizzy, Color.white, new Vector2(64f, 64f));
 
-            var heartIcon = UIHelpers.CreateIcon("Heart", emblem, SpriteLibrary.HeartFilled, HeartEmpty, new Vector2(44f, 44f));
-            heartIcon.rectTransform.anchoredPosition = new Vector2(26f, -2f);
+            var heartIcon = UIHelpers.CreateIcon("Heart", emblem, SpriteLibrary.HeartFilled, HeartEmpty, new Vector2(46f, 46f));
+            heartIcon.rectTransform.anchoredPosition = new Vector2(28f, -2f);
 
             var title = UIHelpers.CreateText("Title", cardBody.transform, "Out of Lives!", 30, InkDark);
-            title.rectTransform.sizeDelta = new Vector2(380f, 40f);
+            title.rectTransform.sizeDelta = new Vector2(360f, 40f);
 
             var sub = UIHelpers.CreateText(
                 "Subtitle",
                 cardBody.transform,
-                "Another kitty was sitting on that yarn strand! Clear the blocking cats first so the yarn slides freely.",
+                "Another kitty was sitting on that yarn!\nClear the blocking cats first.",
                 17,
                 InkMuted,
                 FontStyle.Normal);
-            sub.rectTransform.sizeDelta = new Vector2(380f, 56f);
+            sub.rectTransform.sizeDelta = new Vector2(360f, 54f);
 
             var btnRow = UIHelpers.CreateRect("Buttons", cardBody.transform);
-            btnRow.sizeDelta = new Vector2(360f, 58f);
+            btnRow.sizeDelta = new Vector2(280f, 60f);
             var hlg = btnRow.gameObject.AddComponent<HorizontalLayoutGroup>();
-            hlg.spacing = 16f;
             hlg.childAlignment = TextAnchor.MiddleCenter;
             hlg.childControlWidth = false;
             hlg.childControlHeight = false;
-
-            UIHelpers.CreateTactileButton(
-                "LevelsBtn",
-                btnRow,
-                "Levels",
-                new Color(0.92f, 0.90f, 0.88f),
-                new Color(0.78f, 0.74f, 0.70f),
-                InkDark,
-                new Vector2(154f, 50f),
-                20,
-                () =>
-                {
-                    ShowOutOfLivesModal(false);
-                    OpenStageSelect(GameManager.CurrentStageStatic);
-                });
 
             UIHelpers.CreateTactileButton(
                 "RetryBtn",
@@ -472,8 +744,8 @@ namespace UntangleCat.UI
                 AccentAmber,
                 AccentAmberDark,
                 Color.white,
-                new Vector2(174f, 50f),
-                20,
+                new Vector2(226f, 54f),
+                21,
                 () => OnRetryClicked?.Invoke());
 
             _outOfLivesOverlay.SetActive(false);
@@ -482,26 +754,26 @@ namespace UntangleCat.UI
         private void BuildLevelCompleteModal(Transform parent)
         {
             _levelCompleteOverlay = CreateModalBackdrop("LevelCompleteModal", parent, out RectTransform cardBody);
-            var cardRoot = cardBody.transform.parent.GetComponent<RectTransform>();
-            cardRoot.sizeDelta = new Vector2(490f, 396f);
+            _levelCompleteCardRoot = cardBody.transform.parent.GetComponent<RectTransform>();
+            _levelCompleteCardRoot.sizeDelta = new Vector2(448f, 424f);
 
             var vlg = cardBody.gameObject.AddComponent<VerticalLayoutGroup>();
-            vlg.padding = new RectOffset(32, 32, 24, 24);
+            vlg.padding = new RectOffset(28, 28, 28, 26);
             vlg.spacing = 12f;
             vlg.childAlignment = TextAnchor.MiddleCenter;
             vlg.childControlWidth = true;
             vlg.childControlHeight = false;
 
-            _winSubtitleText = UIHelpers.CreateText("Sub", cardBody.transform, "LEVEL 1 / 30 CLEARED!", 15, InkMuted, FontStyle.Bold);
-            _winSubtitleText.rectTransform.sizeDelta = new Vector2(410f, 24f);
+            _winSubtitleText = UIHelpers.CreateText("Sub", cardBody.transform, "LEVEL 1 CLEARED!", 15, AccentAmberDark, FontStyle.Bold);
+            _winSubtitleText.rectTransform.sizeDelta = new Vector2(380f, 24f);
 
-            var title = UIHelpers.CreateText("Title", cardBody.transform, "Purr-fectly Untangled!", 29, InkDark);
-            title.rectTransform.sizeDelta = new Vector2(410f, 38f);
+            var title = UIHelpers.CreateText("Title", cardBody.transform, "Purr-fectly Untangled!", 28, InkDark);
+            title.rectTransform.sizeDelta = new Vector2(380f, 38f);
 
             var starsRow = UIHelpers.CreateRect("StarsRow", cardBody.transform);
-            starsRow.sizeDelta = new Vector2(240f, 60f);
+            starsRow.sizeDelta = new Vector2(250f, 66f);
             var starLayout = starsRow.gameObject.AddComponent<HorizontalLayoutGroup>();
-            starLayout.spacing = 16f;
+            starLayout.spacing = 18f;
             starLayout.childAlignment = TextAnchor.MiddleCenter;
             starLayout.childControlWidth = false;
             starLayout.childControlHeight = false;
@@ -509,15 +781,15 @@ namespace UntangleCat.UI
             _winStars.Clear();
             for (int i = 0; i < 3; i++)
             {
-                Image s = UIHelpers.CreateIcon($"Star_{i}", starsRow, SpriteLibrary.StarFilled, StarGold, new Vector2(52f, 52f));
+                Image s = UIHelpers.CreateIcon($"Star_{i}", starsRow, SpriteLibrary.StarFilled, StarGold, new Vector2(56f, 56f));
                 _winStars.Add(s);
             }
 
             // Stats Row (MOVES / HEARTS LEFT)
             var statsRow = UIHelpers.CreateRect("StatsRow", cardBody.transform);
-            statsRow.sizeDelta = new Vector2(360f, 68f);
+            statsRow.sizeDelta = new Vector2(360f, 70f);
             var statsLayout = statsRow.gameObject.AddComponent<HorizontalLayoutGroup>();
-            statsLayout.spacing = 14f;
+            statsLayout.spacing = 16f;
             statsLayout.childAlignment = TextAnchor.MiddleCenter;
             statsLayout.childControlWidth = false;
             statsLayout.childControlHeight = false;
@@ -526,27 +798,12 @@ namespace UntangleCat.UI
             _winHeartsText = CreateStatBox(statsRow, "HEARTS LEFT", "4 / 4");
 
             var btnRow = UIHelpers.CreateRect("Buttons", cardBody.transform);
-            btnRow.sizeDelta = new Vector2(410f, 56f);
+            btnRow.sizeDelta = new Vector2(376f, 60f);
             var hlg = btnRow.gameObject.AddComponent<HorizontalLayoutGroup>();
-            hlg.spacing = 12f;
+            hlg.spacing = 16f;
             hlg.childAlignment = TextAnchor.MiddleCenter;
             hlg.childControlWidth = false;
             hlg.childControlHeight = false;
-
-            UIHelpers.CreateTactileButton(
-                "LevelsBtn",
-                btnRow,
-                "Levels",
-                new Color(0.92f, 0.90f, 0.88f),
-                new Color(0.78f, 0.74f, 0.70f),
-                InkDark,
-                new Vector2(114f, 50f),
-                19,
-                () =>
-                {
-                    ShowLevelCompleteModal(false, 1, string.Empty, 0);
-                    OpenStageSelect(GameManager.CurrentStageStatic);
-                });
 
             UIHelpers.CreateTactileButton(
                 "ReplayBtn",
@@ -555,7 +812,7 @@ namespace UntangleCat.UI
                 CardWhite,
                 CardLip,
                 InkDark,
-                new Vector2(114f, 50f),
+                new Vector2(156f, 52f),
                 19,
                 () => OnRetryClicked?.Invoke());
 
@@ -566,8 +823,8 @@ namespace UntangleCat.UI
                 AccentAmber,
                 AccentAmberDark,
                 Color.white,
-                new Vector2(154f, 50f),
-                19,
+                new Vector2(188f, 52f),
+                20,
                 () => OnNextStageClicked?.Invoke());
             _winNextBtnText = _winNextBtn.GetComponentInChildren<Text>();
 
@@ -593,206 +850,6 @@ namespace UntangleCat.UI
             return val;
         }
 
-        private void BuildStageSelectModal(Transform parent)
-        {
-            _stageSelectOverlay = CreateModalBackdrop("StageSelectModal", parent, out RectTransform cardBody);
-            var cardRoot = cardBody.transform.parent.GetComponent<RectTransform>();
-            cardRoot.sizeDelta = new Vector2(880f, 580f);
-
-            // Header
-            var header = UIHelpers.CreateRect("Header", cardBody);
-            header.anchorMin = new Vector2(0f, 1f);
-            header.anchorMax = new Vector2(1f, 1f);
-            header.pivot = new Vector2(0.5f, 1f);
-            header.anchoredPosition = new Vector2(0f, -14f);
-            header.sizeDelta = new Vector2(-44f, 52f);
-
-            var title = UIHelpers.CreateText("Title", header, "Select Stage (1–30)", 26, InkDark, FontStyle.Bold, TextAnchor.MiddleLeft);
-            title.rectTransform.anchorMin = new Vector2(0f, 0f);
-            title.rectTransform.anchorMax = new Vector2(0.55f, 1f);
-            title.rectTransform.offsetMin = Vector2.zero;
-            title.rectTransform.offsetMax = Vector2.zero;
-
-            _totalStarsText = UIHelpers.CreateText("TotalStars", header, "Stars: 0 / 90", 19, AccentAmberDark, FontStyle.Bold, TextAnchor.MiddleRight);
-            _totalStarsText.rectTransform.anchorMin = new Vector2(0.55f, 0f);
-            _totalStarsText.rectTransform.anchorMax = new Vector2(0.88f, 1f);
-            _totalStarsText.rectTransform.offsetMin = Vector2.zero;
-            _totalStarsText.rectTransform.offsetMax = new Vector2(-12f, 0f);
-
-            Button closeBtn = UIHelpers.CreateTactileButton(
-                "CloseBtn",
-                header,
-                "X",
-                new Color(0.93f, 0.90f, 0.87f),
-                new Color(0.80f, 0.76f, 0.72f),
-                InkDark,
-                new Vector2(44f, 44f),
-                20,
-                CloseStageSelect);
-            var closeRt = closeBtn.GetComponent<RectTransform>();
-            closeRt.anchorMin = new Vector2(1f, 0.5f);
-            closeRt.anchorMax = new Vector2(1f, 0.5f);
-            closeRt.pivot = new Vector2(1f, 0.5f);
-            closeRt.anchoredPosition = Vector2.zero;
-
-            // ScrollRect
-            var scrollGo = UIHelpers.CreateRect("ScrollView", cardBody);
-            scrollGo.anchorMin = Vector2.zero;
-            scrollGo.anchorMax = Vector2.one;
-            scrollGo.offsetMin = new Vector2(22f, 20f);
-            scrollGo.offsetMax = new Vector2(-22f, -76f);
-
-            var scroll = scrollGo.gameObject.AddComponent<ScrollRect>();
-            scroll.horizontal = false;
-            scroll.vertical = true;
-            scroll.movementType = ScrollRect.MovementType.Clamped;
-            scroll.scrollSensitivity = 28f;
-
-            var viewport = UIHelpers.CreateRect("Viewport", scrollGo);
-            UIHelpers.StretchFill(viewport);
-            viewport.gameObject.AddComponent<RectMask2D>();
-
-            var content = UIHelpers.CreateRect("Content", viewport);
-            content.anchorMin = new Vector2(0f, 1f);
-            content.anchorMax = new Vector2(1f, 1f);
-            content.pivot = new Vector2(0.5f, 1f);
-            content.anchoredPosition = Vector2.zero;
-            content.sizeDelta = new Vector2(0f, 0f);
-
-            var grid = content.gameObject.AddComponent<GridLayoutGroup>();
-            grid.cellSize = new Vector2(154f, 96f);
-            grid.spacing = new Vector2(12f, 12f);
-            grid.padding = new RectOffset(6, 6, 6, 12);
-            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-            grid.constraintCount = 5;
-
-            var fitter = content.gameObject.AddComponent<ContentSizeFitter>();
-            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-
-            scroll.viewport = viewport;
-            scroll.content = content;
-
-            _stageCards.Clear();
-            for (int i = 1; i <= LevelCatalog.TotalStages; i++)
-            {
-                _stageCards.Add(CreateStageCard(i, content));
-            }
-
-            _stageSelectOverlay.SetActive(false);
-        }
-
-        private StageCardRefs CreateStageCard(int stageNum, Transform parent)
-        {
-            var root = UIHelpers.CreateRect($"Stage_{stageNum}", parent);
-            var border = UIHelpers.CreateRoundedPanel("Border", root, CardLip, false);
-            UIHelpers.StretchFill(border.rectTransform);
-
-            var face = UIHelpers.CreateRoundedPanel("Face", root, CardWhite, true);
-            UIHelpers.StretchFill(face.rectTransform, 3f);
-
-            var btn = root.gameObject.AddComponent<Button>();
-            btn.targetGraphic = face;
-            int capturedStage = stageNum;
-            btn.onClick.AddListener(() =>
-            {
-                CloseStageSelect();
-                OnStageSelected?.Invoke(capturedStage);
-            });
-
-            var numText = UIHelpers.CreateText("Num", face.rectTransform, $"#{stageNum}", 18, InkDark, FontStyle.Bold, TextAnchor.UpperLeft);
-            numText.rectTransform.anchorMin = new Vector2(0f, 0.62f);
-            numText.rectTransform.anchorMax = new Vector2(0.5f, 1f);
-            numText.rectTransform.offsetMin = new Vector2(10f, 0f);
-            numText.rectTransform.offsetMax = new Vector2(0f, -8f);
-
-            var nameText = UIHelpers.CreateText("Name", face.rectTransform, LevelCatalog.GetStageName(stageNum), 14, InkMuted, FontStyle.Bold, TextAnchor.MiddleLeft);
-            nameText.rectTransform.anchorMin = new Vector2(0f, 0.28f);
-            nameText.rectTransform.anchorMax = new Vector2(1f, 0.64f);
-            nameText.rectTransform.offsetMin = new Vector2(10f, 0f);
-            nameText.rectTransform.offsetMax = new Vector2(-10f, 0f);
-
-            var starsRow = UIHelpers.CreateRect("Stars", face.rectTransform);
-            starsRow.anchorMin = new Vector2(0f, 0f);
-            starsRow.anchorMax = new Vector2(1f, 0.30f);
-            starsRow.offsetMin = new Vector2(10f, 6f);
-            starsRow.offsetMax = new Vector2(-10f, 0f);
-
-            var hlg = starsRow.gameObject.AddComponent<HorizontalLayoutGroup>();
-            hlg.spacing = 4f;
-            hlg.childAlignment = TextAnchor.MiddleLeft;
-            hlg.childControlWidth = false;
-            hlg.childControlHeight = false;
-
-            var stars = new Image[3];
-            for (int s = 0; s < 3; s++)
-            {
-                stars[s] = UIHelpers.CreateIcon($"S_{s}", starsRow, SpriteLibrary.StarFilled, StarEmpty, new Vector2(16f, 16f));
-            }
-
-            var lockIcon = UIHelpers.CreateIcon("Lock", face.rectTransform, SpriteLibrary.LockIcon, InkMuted, new Vector2(16f, 16f));
-            lockIcon.rectTransform.anchorMin = new Vector2(1f, 1f);
-            lockIcon.rectTransform.anchorMax = new Vector2(1f, 1f);
-            lockIcon.rectTransform.pivot = new Vector2(1f, 1f);
-            lockIcon.rectTransform.anchoredPosition = new Vector2(-10f, -10f);
-
-            return new StageCardRefs
-            {
-                StageNumber = stageNum,
-                Btn = btn,
-                Face = face,
-                Border = border,
-                NumText = numText,
-                NameText = nameText,
-                StarsRow = starsRow.gameObject,
-                Stars = stars,
-                LockIcon = lockIcon
-            };
-        }
-
-        private void RefreshStageGrid(int currentStage)
-        {
-            if (_totalStarsText != null)
-            {
-                _totalStarsText.text = $"Stars: {ProgressService.GetTotalStars()} / {LevelCatalog.TotalStages * 3}";
-            }
-
-            for (int i = 0; i < _stageCards.Count; i++)
-            {
-                StageCardRefs card = _stageCards[i];
-                bool unlocked = ProgressService.IsStageUnlocked(card.StageNumber);
-                int stars = ProgressService.GetStars(card.StageNumber);
-                bool isCurrent = card.StageNumber == currentStage;
-
-                card.Btn.interactable = unlocked;
-                card.LockIcon.gameObject.SetActive(!unlocked);
-                card.StarsRow.SetActive(unlocked);
-
-                if (isCurrent)
-                {
-                    card.Border.color = AccentAmber;
-                    card.Face.color = new Color(1f, 0.96f, 0.88f, 1f);
-                    card.NumText.color = AccentAmberDark;
-                }
-                else if (unlocked)
-                {
-                    card.Border.color = CardLip;
-                    card.Face.color = CardWhite;
-                    card.NumText.color = InkDark;
-                }
-                else
-                {
-                    card.Border.color = new Color(0.88f, 0.86f, 0.84f);
-                    card.Face.color = new Color(0.95f, 0.93f, 0.91f);
-                    card.NumText.color = InkMuted;
-                }
-
-                for (int s = 0; s < 3; s++)
-                {
-                    card.Stars[s].color = s < stars ? StarGold : StarEmpty;
-                }
-            }
-        }
-
         private GameObject CreateModalBackdrop(string modalName, Transform parent, out RectTransform cardBodyRect)
         {
             var overlay = UIHelpers.CreateRect(modalName, parent);
@@ -812,13 +869,30 @@ namespace UntangleCat.UI
             return overlay.gameObject;
         }
 
+        private IEnumerator ModalPopRoutine(RectTransform cardRoot)
+        {
+            const float dur = 0.22f;
+            float elapsed = 0f;
+            while (elapsed < dur)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float u = Mathf.Clamp01(elapsed / dur);
+                float s = u < 0.65f
+                    ? Mathf.Lerp(0.82f, 1.05f, 1f - Mathf.Pow(1f - u / 0.65f, 2f))
+                    : Mathf.Lerp(1.05f, 1.0f, (u - 0.65f) / 0.35f);
+                cardRoot.localScale = Vector3.one * s;
+                yield return null;
+            }
+            cardRoot.localScale = Vector3.one;
+        }
+
         private IEnumerator ToastRoutine(string message)
         {
             _toastText.text = message;
             _toastRect.gameObject.SetActive(true);
 
-            Vector2 hiddenPos = new Vector2(0f, -56f);
-            Vector2 shownPos = new Vector2(0f, -76f);
+            Vector2 hiddenPos = new Vector2(0f, -64f);
+            Vector2 shownPos = new Vector2(0f, -84f);
 
             float t = 0f;
             while (t < 0.16f)
@@ -848,24 +922,51 @@ namespace UntangleCat.UI
             _toastCoroutine = null;
         }
 
-        private IEnumerator HeartLoseRoutine(Image heart)
+        private IEnumerator HeartLoseRoutine(HeartSlot slot)
         {
-            heart.color = HeartActive;
+            slot.Fill.color = HeartActive;
+            slot.Rim.color = HeartRimActive;
+            slot.Shine.enabled = true;
             float elapsed = 0f;
-            const float dur = 0.28f;
+            const float dur = 0.30f;
             while (elapsed < dur)
             {
                 elapsed += Time.deltaTime;
                 float u = Mathf.Clamp01(elapsed / dur);
-                float pop = u < 0.35f ? Mathf.Lerp(1f, 1.32f, u / 0.35f) : Mathf.Lerp(1.32f, 0.82f, (u - 0.35f) / 0.65f);
+                float pop = u < 0.35f ? Mathf.Lerp(1f, 1.32f, u / 0.35f) : Mathf.Lerp(1.32f, 0.84f, (u - 0.35f) / 0.65f);
+                float rot = Mathf.Sin(u * Mathf.PI * 4f) * 18f * (1f - u);
+                slot.Root.localScale = Vector3.one * pop;
+                slot.Root.localRotation = Quaternion.Euler(0f, 0f, rot);
+                slot.Fill.color = Color.Lerp(HeartActive, HeartEmpty, u);
+                slot.Rim.color = Color.Lerp(HeartRimActive, HeartRimEmpty, u);
+                slot.Shine.color = new Color(1f, 1f, 1f, 0.85f * (1f - u));
+                yield return null;
+            }
+            slot.Fill.color = HeartEmpty;
+            slot.Rim.color = HeartRimEmpty;
+            slot.Shine.enabled = false;
+            slot.Root.localScale = Vector3.one * 0.84f;
+            slot.Root.localRotation = Quaternion.identity;
+        }
+
+        private IEnumerator SceneHeartLoseRoutine(Image heart)
+        {
+            heart.color = SceneHeartActive;
+            float elapsed = 0f;
+            const float dur = 0.30f;
+            while (elapsed < dur)
+            {
+                elapsed += Time.deltaTime;
+                float u = Mathf.Clamp01(elapsed / dur);
+                float pop = u < 0.35f ? Mathf.Lerp(1f, 1.32f, u / 0.35f) : Mathf.Lerp(1.32f, 0.80f, (u - 0.35f) / 0.65f);
                 float rot = Mathf.Sin(u * Mathf.PI * 4f) * 18f * (1f - u);
                 heart.transform.localScale = Vector3.one * pop;
                 heart.transform.localRotation = Quaternion.Euler(0f, 0f, rot);
-                heart.color = Color.Lerp(HeartActive, HeartEmpty, u);
+                heart.color = Color.Lerp(SceneHeartActive, SceneHeartEmpty, u);
                 yield return null;
             }
-            heart.color = HeartEmpty;
-            heart.transform.localScale = Vector3.one * 0.82f;
+            heart.color = SceneHeartEmpty;
+            heart.transform.localScale = Vector3.one * 0.80f;
             heart.transform.localRotation = Quaternion.identity;
         }
 
@@ -897,6 +998,40 @@ namespace UntangleCat.UI
             }
 
             _starRevealCoroutine = null;
+        }
+
+        private void BuildHomeOverlay(Transform parent)
+        {
+            var root = UIHelpers.CreateRect("HomeOverlay", parent);
+            UIHelpers.StretchFill(root);
+
+            var bg = root.gameObject.AddComponent<Image>();
+            bg.color = new Color(1.0f, 0.984f, 0.953f, 1f);
+            bg.raycastTarget = true;
+
+            Button playBtn = UIHelpers.CreateTactileButton(
+                "HomePlayBtn",
+                root,
+                "Level 1",
+                AccentAmber,
+                AccentAmberDark,
+                Color.white,
+                new Vector2(240f, 76f),
+                28,
+                () => OnHomePlayClicked?.Invoke());
+
+            var btnRt = playBtn.GetComponent<RectTransform>();
+            btnRt.anchorMin = new Vector2(0.5f, 0.5f);
+            btnRt.anchorMax = new Vector2(0.5f, 0.5f);
+            btnRt.pivot = new Vector2(0.5f, 0.5f);
+            btnRt.anchoredPosition = Vector2.zero;
+
+            _homeOverlayPlayBtn = playBtn;
+            TactileButtonPress press = playBtn.GetComponent<TactileButtonPress>();
+            if (press != null) press.IdlePulse = true;
+
+            _homePlayBtnText = playBtn.GetComponentInChildren<Text>();
+            _homeOverlay = root.gameObject;
         }
     }
 }

@@ -121,23 +121,23 @@ namespace UntangleCat.Visuals
 
         private static float CatHeadSdf(float x, float y)
         {
-            // Slightly wider chubby cheeks
-            float head = EllipsoidSdf(new Vector2(x, y + 0.08f), new Vector2(0.68f, 0.58f));
-            // Left and right rounded cat ears
+            // Clean circular cat head silhouette
+            float head = Vector2.Distance(new Vector2(x, y + 0.06f), Vector2.zero) - 0.66f;
+            // Left and right rounded cat ears anchored neatly onto the circular rim
             float leftEar = RoundedTriangleSdf(
                 new Vector2(x, y),
-                new Vector2(-0.56f, 0.18f),
-                new Vector2(-0.50f, 0.78f),
-                new Vector2(-0.08f, 0.44f),
-                0.08f);
+                new Vector2(-0.52f, 0.24f),
+                new Vector2(-0.46f, 0.78f),
+                new Vector2(-0.12f, 0.48f),
+                0.075f);
             float rightEar = RoundedTriangleSdf(
                 new Vector2(x, y),
-                new Vector2(0.56f, 0.18f),
-                new Vector2(0.50f, 0.78f),
-                new Vector2(0.08f, 0.44f),
-                0.08f);
+                new Vector2(0.52f, 0.24f),
+                new Vector2(0.46f, 0.78f),
+                new Vector2(0.12f, 0.48f),
+                0.075f);
 
-            return SmoothMin(head, Mathf.Min(leftEar, rightEar), 0.06f);
+            return SmoothMin(head, Mathf.Min(leftEar, rightEar), 0.055f);
         }
 
         private static Sprite BuildCatFaceOverlaySprite()
@@ -147,7 +147,7 @@ namespace UntangleCat.Visuals
             var pixels = new Color[size * size];
 
             Color innerEarCol = new Color(1.0f, 0.68f, 0.76f, 0.92f);
-            Color blushCol = new Color(1.0f, 0.52f, 0.62f, 0.55f);
+            Color blushCol = new Color(1.0f, 0.52f, 0.62f, 0.58f);
             Color inkCol = new Color(0.24f, 0.16f, 0.14f, 1f);
             Color noseCol = new Color(0.96f, 0.46f, 0.58f, 1f);
 
@@ -160,33 +160,33 @@ namespace UntangleCat.Visuals
                     Color outCol = Color.clear;
 
                     // Inner ears
-                    float dLeftEar = RoundedTriangleSdf(new Vector2(nx, ny), new Vector2(-0.48f, 0.30f), new Vector2(-0.46f, 0.66f), new Vector2(-0.18f, 0.45f), 0.04f);
-                    float dRightEar = RoundedTriangleSdf(new Vector2(nx, ny), new Vector2(0.48f, 0.30f), new Vector2(0.46f, 0.66f), new Vector2(0.18f, 0.45f), 0.04f);
+                    float dLeftEar = RoundedTriangleSdf(new Vector2(nx, ny), new Vector2(-0.44f, 0.35f), new Vector2(-0.43f, 0.66f), new Vector2(-0.20f, 0.48f), 0.04f);
+                    float dRightEar = RoundedTriangleSdf(new Vector2(nx, ny), new Vector2(0.44f, 0.35f), new Vector2(0.43f, 0.66f), new Vector2(0.20f, 0.48f), 0.04f);
                     float earAlpha = SmoothStep(0.015f, -0.015f, Mathf.Min(dLeftEar, dRightEar));
                     outCol = AlphaOver(outCol, new Color(innerEarCol.r, innerEarCol.g, innerEarCol.b, innerEarCol.a * earAlpha));
 
-                    // Rosy cheeks
-                    float dBlushL = EllipsoidSdf(new Vector2(nx + 0.34f, ny + 0.16f), new Vector2(0.12f, 0.07f));
-                    float dBlushR = EllipsoidSdf(new Vector2(nx - 0.34f, ny + 0.16f), new Vector2(0.12f, 0.07f));
+                    // Rosy cheeks (neatly inside circular face)
+                    float dBlushL = EllipsoidSdf(new Vector2(nx + 0.365f, ny + 0.18f), new Vector2(0.135f, 0.082f));
+                    float dBlushR = EllipsoidSdf(new Vector2(nx - 0.365f, ny + 0.18f), new Vector2(0.135f, 0.082f));
                     float blushA = SmoothStep(0.04f, -0.02f, Mathf.Min(dBlushL, dBlushR));
                     outCol = AlphaOver(outCol, new Color(blushCol.r, blushCol.g, blushCol.b, blushCol.a * blushA));
 
-                    // Cute small pink nose
-                    float dNose = RoundedTriangleSdf(new Vector2(nx, ny), new Vector2(-0.06f, -0.10f), new Vector2(0.06f, -0.10f), new Vector2(0.0f, -0.17f), 0.02f);
+                    // Cute pink nose (slightly larger & clearer)
+                    float dNose = RoundedTriangleSdf(new Vector2(nx, ny), new Vector2(-0.070f, -0.12f), new Vector2(0.070f, -0.12f), new Vector2(0.0f, -0.20f), 0.024f);
                     float noseA = SmoothStep(0.015f, -0.015f, dNose);
                     outCol = AlphaOver(outCol, new Color(noseCol.r, noseCol.g, noseCol.b, noseA));
 
-                    // Cute ":3" mouth arcs
-                    float dMouthL = ArcDistance(new Vector2(nx, ny), new Vector2(-0.06f, -0.18f), 0.065f, Mathf.PI * 1.05f, Mathf.PI * 1.95f) - 0.018f;
-                    float dMouthR = ArcDistance(new Vector2(nx, ny), new Vector2(0.06f, -0.18f), 0.065f, Mathf.PI * 1.05f, Mathf.PI * 1.95f) - 0.018f;
+                    // Cute ":3" mouth arcs (slightly fuller)
+                    float dMouthL = ArcDistance(new Vector2(nx, ny), new Vector2(-0.072f, -0.205f), 0.074f, Mathf.PI * 1.05f, Mathf.PI * 1.95f) - 0.021f;
+                    float dMouthR = ArcDistance(new Vector2(nx, ny), new Vector2(0.072f, -0.205f), 0.074f, Mathf.PI * 1.05f, Mathf.PI * 1.95f) - 0.021f;
                     float mouthA = SmoothStep(0.012f, -0.012f, Mathf.Min(dMouthL, dMouthR));
                     outCol = AlphaOver(outCol, new Color(inkCol.r, inkCol.g, inkCol.b, mouthA));
 
-                    // Whiskers (2 per side)
-                    float w1 = SegmentDist(new Vector2(nx, ny), new Vector2(-0.42f, -0.09f), new Vector2(-0.74f, -0.04f)) - 0.014f;
-                    float w2 = SegmentDist(new Vector2(nx, ny), new Vector2(-0.42f, -0.19f), new Vector2(-0.74f, -0.23f)) - 0.014f;
-                    float w3 = SegmentDist(new Vector2(nx, ny), new Vector2(0.42f, -0.09f), new Vector2(0.74f, -0.04f)) - 0.014f;
-                    float w4 = SegmentDist(new Vector2(nx, ny), new Vector2(0.42f, -0.19f), new Vector2(0.74f, -0.23f)) - 0.014f;
+                    // Whiskers tucked cleanly inside circular cheeks so the colored outline stays unbroken
+                    float w1 = SegmentDist(new Vector2(nx, ny), new Vector2(-0.37f, -0.11f), new Vector2(-0.56f, -0.07f)) - 0.014f;
+                    float w2 = SegmentDist(new Vector2(nx, ny), new Vector2(-0.37f, -0.21f), new Vector2(-0.56f, -0.25f)) - 0.014f;
+                    float w3 = SegmentDist(new Vector2(nx, ny), new Vector2(0.37f, -0.11f), new Vector2(0.56f, -0.07f)) - 0.014f;
+                    float w4 = SegmentDist(new Vector2(nx, ny), new Vector2(0.37f, -0.21f), new Vector2(0.56f, -0.25f)) - 0.014f;
                     float whiskA = SmoothStep(0.012f, -0.012f, Mathf.Min(Mathf.Min(w1, w2), Mathf.Min(w3, w4)));
                     outCol = AlphaOver(outCol, new Color(inkCol.r, inkCol.g, inkCol.b, whiskA * 0.85f));
 
@@ -216,37 +216,42 @@ namespace UntangleCat.Visuals
 
                     if (style == EyeStyle.Open)
                     {
-                        float dL = Vector2.Distance(new Vector2(nx, ny), new Vector2(-0.24f, -0.02f)) - 0.095f;
-                        float dR = Vector2.Distance(new Vector2(nx, ny), new Vector2(0.24f, -0.02f)) - 0.095f;
+                        float dL = Vector2.Distance(new Vector2(nx, ny), new Vector2(-0.245f, -0.03f)) - 0.108f;
+                        float dR = Vector2.Distance(new Vector2(nx, ny), new Vector2(0.245f, -0.03f)) - 0.108f;
                         float eyeA = SmoothStep(0.015f, -0.015f, Mathf.Min(dL, dR));
                         outCol = new Color(inkCol.r, inkCol.g, inkCol.b, eyeA);
 
-                        // Cute white catchlights
-                        float gL = Vector2.Distance(new Vector2(nx, ny), new Vector2(-0.265f, 0.02f)) - 0.032f;
-                        float gR = Vector2.Distance(new Vector2(nx, ny), new Vector2(0.215f, 0.02f)) - 0.032f;
+                        // Cute white catchlights (primary + tiny lower sparkle)
+                        float gL = Vector2.Distance(new Vector2(nx, ny), new Vector2(-0.278f, 0.015f)) - 0.038f;
+                        float gR = Vector2.Distance(new Vector2(nx, ny), new Vector2(0.212f, 0.015f)) - 0.038f;
                         float gA = SmoothStep(0.012f, -0.012f, Mathf.Min(gL, gR));
                         outCol = AlphaOver(outCol, new Color(1f, 1f, 1f, gA));
+
+                        float sL = Vector2.Distance(new Vector2(nx, ny), new Vector2(-0.210f, -0.068f)) - 0.017f;
+                        float sR = Vector2.Distance(new Vector2(nx, ny), new Vector2(0.280f, -0.068f)) - 0.017f;
+                        float sA = SmoothStep(0.010f, -0.010f, Mathf.Min(sL, sR));
+                        outCol = AlphaOver(outCol, new Color(1f, 1f, 1f, sA * 0.88f));
                     }
                     else if (style == EyeStyle.Blink)
                     {
-                        float dL = SegmentDist(new Vector2(nx, ny), new Vector2(-0.32f, -0.03f), new Vector2(-0.16f, -0.03f)) - 0.022f;
-                        float dR = SegmentDist(new Vector2(nx, ny), new Vector2(0.16f, -0.03f), new Vector2(0.32f, -0.03f)) - 0.022f;
+                        float dL = SegmentDist(new Vector2(nx, ny), new Vector2(-0.34f, -0.04f), new Vector2(-0.16f, -0.04f)) - 0.024f;
+                        float dR = SegmentDist(new Vector2(nx, ny), new Vector2(0.16f, -0.04f), new Vector2(0.34f, -0.04f)) - 0.024f;
                         float a = SmoothStep(0.012f, -0.012f, Mathf.Min(dL, dR));
                         outCol = new Color(inkCol.r, inkCol.g, inkCol.b, a);
                     }
                     else if (style == EyeStyle.Happy)
                     {
-                        float dL = ArcDistance(new Vector2(nx, ny), new Vector2(-0.24f, -0.06f), 0.09f, 0.25f, Mathf.PI - 0.25f) - 0.024f;
-                        float dR = ArcDistance(new Vector2(nx, ny), new Vector2(0.24f, -0.06f), 0.09f, 0.25f, Mathf.PI - 0.25f) - 0.024f;
+                        float dL = ArcDistance(new Vector2(nx, ny), new Vector2(-0.245f, -0.08f), 0.102f, 0.25f, Mathf.PI - 0.25f) - 0.026f;
+                        float dR = ArcDistance(new Vector2(nx, ny), new Vector2(0.245f, -0.08f), 0.102f, 0.25f, Mathf.PI - 0.25f) - 0.026f;
                         float a = SmoothStep(0.012f, -0.012f, Mathf.Min(dL, dR));
                         outCol = new Color(inkCol.r, inkCol.g, inkCol.b, a);
                     }
                     else // Dizzy > <
                     {
-                        float l1 = SegmentDist(new Vector2(nx, ny), new Vector2(-0.31f, 0.05f), new Vector2(-0.17f, -0.02f)) - 0.022f;
-                        float l2 = SegmentDist(new Vector2(nx, ny), new Vector2(-0.31f, -0.09f), new Vector2(-0.17f, -0.02f)) - 0.022f;
-                        float r1 = SegmentDist(new Vector2(nx, ny), new Vector2(0.31f, 0.05f), new Vector2(0.17f, -0.02f)) - 0.022f;
-                        float r2 = SegmentDist(new Vector2(nx, ny), new Vector2(0.31f, -0.09f), new Vector2(0.17f, -0.02f)) - 0.022f;
+                        float l1 = SegmentDist(new Vector2(nx, ny), new Vector2(-0.33f, 0.05f), new Vector2(-0.17f, -0.03f)) - 0.025f;
+                        float l2 = SegmentDist(new Vector2(nx, ny), new Vector2(-0.33f, -0.11f), new Vector2(-0.17f, -0.03f)) - 0.025f;
+                        float r1 = SegmentDist(new Vector2(nx, ny), new Vector2(0.33f, 0.05f), new Vector2(0.17f, -0.03f)) - 0.025f;
+                        float r2 = SegmentDist(new Vector2(nx, ny), new Vector2(0.33f, -0.11f), new Vector2(0.17f, -0.03f)) - 0.025f;
                         float a = SmoothStep(0.012f, -0.012f, Mathf.Min(Mathf.Min(l1, l2), Mathf.Min(r1, r2)));
                         outCol = new Color(inkCol.r, inkCol.g, inkCol.b, a);
                     }
@@ -368,13 +373,36 @@ namespace UntangleCat.Visuals
                 for (int x = 0; x < size; x++)
                 {
                     float nx = (x + 0.5f) / size * 2f - 1f;
-                    // Implicit heart curve scaled cleanly
-                    float hx = nx * 1.18f;
-                    float hy = ny * 1.18f + 0.14f;
-                    float term = hx * hx + hy * hy - 0.58f;
-                    float val = term * term * term - hx * hx * hy * hy * hy * 1.25f;
-                    float a = SmoothStep(0.04f, -0.02f, val);
-                    pixels[y * size + x] = new Color(1f, 1f, 1f, a);
+                    float ax = Mathf.Abs(nx) * 0.78f;
+                    float ay = (ny + 0.64f) * 0.90f;
+
+                    float d;
+                    if (ay + ax > 1.0f)
+                    {
+                        float dx = ax - 0.25f;
+                        float dy = ay - 0.75f;
+                        d = Mathf.Sqrt(dx * dx + dy * dy) - 0.35355339f;
+                    }
+                    else
+                    {
+                        float d1x = ax;
+                        float d1y = ay - 1.0f;
+                        float m = Mathf.Max(ax + ay, 0.0f) * 0.5f;
+                        float d2x = ax - m;
+                        float d2y = ay - m;
+                        d = Mathf.Sqrt(Mathf.Min(d1x * d1x + d1y * d1y, d2x * d2x + d2y * d2y)) * Mathf.Sign(ax - ay);
+                    }
+
+                    d -= 0.035f;
+                    float a = SmoothStep(0.025f, -0.025f, d);
+
+                    // Soft rim depth + warm inner highlight for glossy candy heart look
+                    float rim = SmoothStep(-0.14f, 0.0f, d);
+                    float dome = Mathf.Clamp01(1.0f - rim * 0.14f);
+                    float glow = Mathf.Exp(-((nx + 0.20f) * (nx + 0.20f) + (ny - 0.18f) * (ny - 0.18f)) * 7.5f) * 0.14f;
+                    float shade = Mathf.Clamp(dome + glow, 0.80f, 1.06f);
+
+                    pixels[y * size + x] = new Color(shade, shade, shade, a);
                 }
             }
 

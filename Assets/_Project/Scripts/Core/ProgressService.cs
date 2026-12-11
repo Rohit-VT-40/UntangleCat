@@ -17,6 +17,7 @@ namespace UntangleCat.Core
             public int highestUnlockedStage = 1;
             public int[] starsPerStage = new int[TotalStages];
             public bool soundEnabled = true;
+            public bool hapticsEnabled = true;
         }
 
         private static ProgressData _cached;
@@ -41,6 +42,16 @@ namespace UntangleCat.Core
             set
             {
                 Data.soundEnabled = value;
+                Save();
+            }
+        }
+
+        public static bool HapticsEnabled
+        {
+            get => Data.hapticsEnabled;
+            set
+            {
+                Data.hapticsEnabled = value;
                 Save();
             }
         }

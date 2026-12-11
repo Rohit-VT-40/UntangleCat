@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b8d4e9a2c13f47e6a95d1208f7c34190, type: 3}
+  m_Name: TabletopSprites
+  m_EditorClassIdentifier: UntangleCat.Visuals::TabletopSpriteSet
+  woodPlanksTile: {fileID: 21300000, guid: f1a00001000140008000000000000001, type: 3}
+  woodVignette: {fileID: 21300000, guid: f1a00001000140008000000000000002, type: 3}
+  carpetMat: {fileID: 21300000, guid: f1a00001000140008000000000000003, type: 3}
+  carpetShadow: {fileID: 21300000, guid: f1a00001000140008000000000000004, type: 3}
+  pawWatermark: {fileID: 21300000, guid: f1a00001000140008000000000000005, type: 3}
+  leavesTopLeft: {fileID: 21300000, guid: f1a00001000140008000000000000006, type: 3}
+  yarnBallPink: {fileID: 21300000, guid: f1a00001000140008000000000000007, type: 3}
+  yarnBallCream: {fileID: 21300000, guid: f1a00001000140008000000000000008, type: 3}
+  pawCookie: {fileID: 21300000, guid: f1a00001000140008000000000000009, type: 3}
+  ginghamClothBottomRight: {fileID: 21300000, guid: f1a00001000140008000000000000010, type: 3}

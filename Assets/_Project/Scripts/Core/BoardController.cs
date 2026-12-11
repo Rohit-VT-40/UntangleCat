@@ -4,8 +4,11 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.EnhancedTouch;
+using UntangleCat.Audio;
 using UntangleCat.Data;
 using UntangleCat.Visuals;
+using Touch = UnityEngine.InputSystem.EnhancedTouch.Touch;
 
 namespace UntangleCat.Core
 {
@@ -16,8 +19,11 @@ namespace UntangleCat.Core
     public class BoardController : MonoBehaviour
     {
         public const float GridStep = 0.80f;
-        private const float TapHitRadius = 0.44f;
-        private const float SlideDuration = 0.32f;
+        private const float TapHitRadius = 0.47f;
+        private const float SlideDuration = 0.46f;
+        private const float MinZoom = 1.0f;
+        private const float MaxZoom = 2.4f;
+        private const float DragThresholdPx = 14f;
 
         private class StrandInstance
         {
@@ -37,70 +43,79 @@ namespace UntangleCat.Core
         private LevelData _currentLevel;
         private Transform _boardRoot;
         private Camera _mainCam;
-        private Material _gridMaterial;
+        private TabletopBackground _tabletop;
+        private float _lastCamAspect = -1f;
         private int _hoveredStrandId = -1;
         private bool _inputLocked;
         private int _activeAnimations;
         private Coroutine _boardShakeCoroutine;
 
+        private float _baseOrthoSize = 4.2f;
+        private Vector2 _baseCamCenter;
+        private Bounds _boardBounds;
+        private float _zoomMultiplier = 1f;
+        private float _zoomTarget = 1f;
+        private Vector2 _panOffset;
+        private bool _pointerDownValid;
+        private bool _isPanDragging;
+        private Vector2 _pointerDownScreenPos;
+        private Vector2 _lastDragScreenPos;
+        private bool _wasPinching;
+        private float _lastPinchDist;
+
         public event Action<int> OnStrandCleared;
         public event Action<int> OnStrandBlocked;
+        public event Action<float> OnZoomChanged;
 
         public bool IsBusy => _activeAnimations > 0;
         public int RemainingCount => _currentLevel == null ? 0 : _currentLevel.strands.Count - _clearedIds.Count;
         public IReadOnlyCollection<int> ClearedIds => _clearedIds;
+        public float ZoomTarget => _zoomTarget;
+
+        private void OnEnable()
+        {
+            if (!EnhancedTouchSupport.enabled)
+            {
+                EnhancedTouchSupport.Enable();
+            }
+        }
+
+        public void ZoomInStep()
+        {
+            _zoomTarget = Mathf.Clamp(_zoomTarget + 0.45f, MinZoom, MaxZoom);
+            OnZoomChanged?.Invoke(_zoomTarget);
+        }
+
+        public void ZoomOutStep()
+        {
+            _zoomTarget = Mathf.Clamp(_zoomTarget - 0.45f, MinZoom, MaxZoom);
+            if (_zoomTarget <= 1.02f) _zoomTarget = MinZoom;
+            OnZoomChanged?.Invoke(_zoomTarget);
+        }
+
+        public void ResetZoom()
+        {
+            _zoomTarget = MinZoom;
+            _panOffset = Vector2.zero;
+            OnZoomChanged?.Invoke(_zoomTarget);
+        }
 
         public void Initialize(Camera mainCam)
         {
             _mainCam = mainCam != null ? mainCam : Camera.main;
-            BuildWorldDotGrid();
+            BuildTabletopBackground();
 
             var rootGo = new GameObject("BoardRoot");
             rootGo.transform.SetParent(transform, false);
             _boardRoot = rootGo.transform;
         }
 
-        private void BuildWorldDotGrid()
+        private void BuildTabletopBackground()
         {
-            const int tileCount = 41; // odd count guarantees a dot dead-center at world (0,0)
-            float halfSize = GridStep * tileCount * 0.5f;
-
-            var gridGo = new GameObject("WorldDotGrid");
-            gridGo.transform.SetParent(transform, false);
-            gridGo.transform.position = new Vector3(0f, 0f, 5f);
-
-            var mesh = new Mesh { name = "WorldDotGridMesh" };
-            mesh.vertices = new[]
-            {
-                new Vector3(-halfSize, -halfSize, 0f),
-                new Vector3( halfSize, -halfSize, 0f),
-                new Vector3( halfSize,  halfSize, 0f),
-                new Vector3(-halfSize,  halfSize, 0f)
-            };
-            mesh.uv = new[]
-            {
-                new Vector2(0f, 0f),
-                new Vector2(tileCount, 0f),
-                new Vector2(tileCount, tileCount),
-                new Vector2(0f, tileCount)
-            };
-            mesh.colors = new[] { Color.white, Color.white, Color.white, Color.white };
-            mesh.triangles = new[] { 0, 2, 1, 0, 3, 2 };
-
-            var mf = gridGo.AddComponent<MeshFilter>();
-            mf.sharedMesh = mesh;
-
-            Shader shader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
-            if (shader == null) shader = Shader.Find("Sprites/Default");
-
-            _gridMaterial = new Material(shader);
-            _gridMaterial.mainTexture = SpriteLibrary.DottedBgTile.texture;
-
-            var mr = gridGo.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = _gridMaterial;
-            mr.sortingOrder = -200;
-            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            mr.receiveShadows = false;
+            var bgGo = new GameObject("TabletopBackground");
+            bgGo.transform.SetParent(transform, false);
+            _tabletop = bgGo.AddComponent<TabletopBackground>();
+            _tabletop.Initialize(_mainCam);
         }
 
         public void SetInputLocked(bool locked)
@@ -115,6 +130,13 @@ namespace UntangleCat.Core
             if (_boardRoot != null) _boardRoot.localPosition = Vector3.zero;
             _activeAnimations = 0;
             _inputLocked = false;
+            _zoomMultiplier = MinZoom;
+            _zoomTarget = MinZoom;
+            _panOffset = Vector2.zero;
+            _pointerDownValid = false;
+            _isPanDragging = false;
+            _wasPinching = false;
+            OnZoomChanged?.Invoke(_zoomTarget);
 
             ClearBoardObjects();
             _currentLevel = level;
@@ -231,25 +253,187 @@ namespace UntangleCat.Core
 
         private void Update()
         {
-            if (_inputLocked || _currentLevel == null || Pointer.current == null)
+            if (_mainCam != null && _currentLevel != null && !Mathf.Approximately(_mainCam.aspect, _lastCamAspect))
             {
+                FrameCameraToBoard();
+            }
+
+            UpdateCameraZoomPan();
+
+            if (_inputLocked || _currentLevel == null)
+            {
+                _pointerDownValid = false;
+                _isPanDragging = false;
+                _wasPinching = false;
                 SetHoveredStrand(-1);
+                return;
+            }
+
+            HandleZoomAndPanInputs();
+
+            if (Pointer.current == null || _wasPinching)
+            {
+                if (_wasPinching) SetHoveredStrand(-1);
                 return;
             }
 
             Vector2 screenPos = Pointer.current.position.ReadValue();
-            if (IsPointerOverUI(screenPos))
+            if (!_pointerDownValid && IsPointerOverUI(screenPos))
             {
                 SetHoveredStrand(-1);
                 return;
             }
 
-            UpdateHover(screenPos);
-
             if (Pointer.current.press.wasPressedThisFrame)
             {
-                HandleBoardTap(screenPos);
+                if (!IsPointerOverUI(screenPos))
+                {
+                    _pointerDownValid = true;
+                    _isPanDragging = false;
+                    _pointerDownScreenPos = screenPos;
+                    _lastDragScreenPos = screenPos;
+                }
             }
+            else if (Pointer.current.press.isPressed && _pointerDownValid)
+            {
+                if (_zoomMultiplier > 1.03f || _zoomTarget > 1.03f)
+                {
+                    if (!_isPanDragging && Vector2.Distance(screenPos, _pointerDownScreenPos) > DragThresholdPx)
+                    {
+                        _isPanDragging = true;
+                        SetHoveredStrand(-1);
+                    }
+
+                    if (_isPanDragging && _mainCam != null)
+                    {
+                        Vector3 prevW = _mainCam.ScreenToWorldPoint(new Vector3(_lastDragScreenPos.x, _lastDragScreenPos.y, -_mainCam.transform.position.z));
+                        Vector3 currW = _mainCam.ScreenToWorldPoint(new Vector3(screenPos.x, screenPos.y, -_mainCam.transform.position.z));
+                        _panOffset -= new Vector2(currW.x - prevW.x, currW.y - prevW.y);
+                        ClampPanOffset();
+                    }
+                }
+                _lastDragScreenPos = screenPos;
+            }
+            else if (Pointer.current.press.wasReleasedThisFrame)
+            {
+                if (_pointerDownValid && !_isPanDragging && !IsPointerOverUI(screenPos))
+                {
+                    HandleBoardTap(screenPos);
+                }
+                _pointerDownValid = false;
+                _isPanDragging = false;
+            }
+
+            if (!_isPanDragging && !IsPointerOverUI(screenPos))
+            {
+                UpdateHover(screenPos);
+            }
+        }
+
+        private void HandleZoomAndPanInputs()
+        {
+            if (Touch.activeTouches.Count >= 2)
+            {
+                var t0 = Touch.activeTouches[0];
+                var t1 = Touch.activeTouches[1];
+                if (!IsPointerOverUI(t0.screenPosition) && !IsPointerOverUI(t1.screenPosition))
+                {
+                    float dist = Vector2.Distance(t0.screenPosition, t1.screenPosition);
+                    if (_wasPinching && _lastPinchDist > 4f && dist > 4f)
+                    {
+                        float ratio = dist / _lastPinchDist;
+                        float nextZoom = Mathf.Clamp(_zoomTarget * ratio, MinZoom, MaxZoom);
+                        if (!Mathf.Approximately(nextZoom, _zoomTarget))
+                        {
+                            _zoomTarget = nextZoom;
+                            OnZoomChanged?.Invoke(_zoomTarget);
+                        }
+                    }
+                    _lastPinchDist = dist;
+                    _wasPinching = true;
+                    _pointerDownValid = false;
+                    _isPanDragging = false;
+                    return;
+                }
+            }
+            _wasPinching = false;
+
+            if (Mouse.current != null)
+            {
+                float scrollY = Mouse.current.scroll.ReadValue().y;
+                if (Mathf.Abs(scrollY) > 0.01f)
+                {
+                    Vector2 mousePos = Mouse.current.position.ReadValue();
+                    if (!IsPointerOverUI(mousePos))
+                    {
+                        float nextZoom = Mathf.Clamp(_zoomTarget + Mathf.Sign(scrollY) * 0.25f, MinZoom, MaxZoom);
+                        if (nextZoom <= 1.02f) nextZoom = MinZoom;
+                        if (!Mathf.Approximately(nextZoom, _zoomTarget))
+                        {
+                            _zoomTarget = nextZoom;
+                            OnZoomChanged?.Invoke(_zoomTarget);
+                        }
+                    }
+                }
+            }
+        }
+
+        private void UpdateCameraZoomPan()
+        {
+            if (_mainCam == null || _currentLevel == null) return;
+
+            float dt = Time.unscaledDeltaTime;
+            float t = 1f - Mathf.Exp(-14f * dt);
+
+            float prevZoom = _zoomMultiplier;
+            Vector2 prevPos = new Vector2(_mainCam.transform.position.x, _mainCam.transform.position.y);
+
+            _zoomMultiplier = Mathf.Lerp(_zoomMultiplier, _zoomTarget, t);
+            if (Mathf.Abs(_zoomMultiplier - _zoomTarget) < 0.001f)
+            {
+                _zoomMultiplier = _zoomTarget;
+            }
+
+            if (_zoomTarget <= 1.02f)
+            {
+                _panOffset = Vector2.Lerp(_panOffset, Vector2.zero, t);
+                if (_panOffset.sqrMagnitude < 0.0001f) _panOffset = Vector2.zero;
+            }
+            else
+            {
+                ClampPanOffset();
+            }
+
+            ApplyCameraTransform();
+
+            Vector2 newPos = new Vector2(_mainCam.transform.position.x, _mainCam.transform.position.y);
+            if (!Mathf.Approximately(prevZoom, _zoomMultiplier) || (newPos - prevPos).sqrMagnitude > 0.000001f)
+            {
+                _tabletop?.UpdateBackdropForCamera(_mainCam);
+            }
+        }
+
+        private void ClampPanOffset()
+        {
+            if (_zoomMultiplier <= 1.01f)
+            {
+                _panOffset = Vector2.zero;
+                return;
+            }
+
+            float zoomFrac = 1f - (1f / Mathf.Max(1f, _zoomMultiplier));
+            float maxPanX = Mathf.Max(1.0f, (_boardBounds.extents.x + 1.35f) * zoomFrac + 0.65f);
+            float maxPanY = Mathf.Max(1.0f, (_boardBounds.extents.y + 1.65f) * zoomFrac + 0.65f);
+            _panOffset.x = Mathf.Clamp(_panOffset.x, -maxPanX, maxPanX);
+            _panOffset.y = Mathf.Clamp(_panOffset.y, -maxPanY, maxPanY);
+        }
+
+        private void ApplyCameraTransform()
+        {
+            if (_mainCam == null) return;
+            _mainCam.orthographic = true;
+            _mainCam.orthographicSize = _baseOrthoSize / Mathf.Max(MinZoom, _zoomMultiplier);
+            _mainCam.transform.position = new Vector3(_baseCamCenter.x + _panOffset.x, _baseCamCenter.y + _panOffset.y, -10f);
         }
 
         private void UpdateHover(Vector2 screenPos)
@@ -300,6 +484,7 @@ namespace UntangleCat.Core
 
             SetHoveredStrand(-1);
             ClearAllHints();
+            HapticsManager.Instance?.PlayTap();
 
             BlockingSolver.BlockingHitInfo hit = BlockingSolver.FindFirstBlockingHit(
                 inst.Data.id,
@@ -499,7 +684,7 @@ namespace UntangleCat.Core
             catA.SetSortingBoost(200);
             catB.SetSortingBoost(200);
 
-            yield return new WaitForSeconds(0.05f);
+            yield return new WaitForSeconds(0.06f);
 
             Color yarnCol = YarnColorPalette.Get(inst.Data.colorIndex).YarnMain;
             float elapsed = 0f;
@@ -509,7 +694,8 @@ namespace UntangleCat.Core
                 elapsed += Time.deltaTime;
                 trailTimer += Time.deltaTime;
                 float u = Mathf.Clamp01(elapsed / SlideDuration);
-                float eased = u < 0.5f ? 4f * u * u * u : 1f - Mathf.Pow(-2f * u + 2f, 3f) / 2f;
+                // Quintic smootherstep for silky-smooth acceleration & deceleration into midpoint
+                float eased = u * u * u * (u * (u * 6f - 15f) + 10f);
 
                 float tA = Mathf.Lerp(0f, 0.5f, eased);
                 float tB = Mathf.Lerp(1f, 0.5f, eased);
@@ -525,7 +711,7 @@ namespace UntangleCat.Core
                 catA.SetSlideTilt(Mathf.Clamp(-tanA.x * 16f, -16f, 16f) * leanFactor);
                 catB.SetSlideTilt(Mathf.Clamp(-tanB.x * 16f, -16f, 16f) * leanFactor);
 
-                if (trailTimer >= 0.055f)
+                if (trailTimer >= 0.042f)
                 {
                     trailTimer = 0f;
                     ConfettiBurst.SpawnTrailSparkle(posA, yarnCol, _boardRoot);
@@ -543,14 +729,25 @@ namespace UntangleCat.Core
             catA.SetSlideTilt(0f);
             catB.SetSlideTilt(0f);
             inst.Yarn.SetTrim(0.5f, 0.5f);
+            HapticsManager.Instance?.PlayMergeKiss();
 
-            const float mergeDur = 0.07f;
+            const float mergeDur = 0.16f;
             float mergeElapsed = 0f;
             while (mergeElapsed < mergeDur)
             {
                 mergeElapsed += Time.deltaTime;
                 float m = Mathf.Clamp01(mergeElapsed / mergeDur);
-                float scale = m < 0.35f ? Mathf.Lerp(1f, 1.18f, m / 0.35f) : Mathf.Lerp(1.18f, 0.15f, (m - 0.35f) / 0.65f);
+                float scale;
+                if (m < 0.45f)
+                {
+                    float s = m / 0.45f;
+                    scale = Mathf.Lerp(1f, 1.24f, 1f - Mathf.Pow(1f - s, 2f));
+                }
+                else
+                {
+                    float s = (m - 0.45f) / 0.55f;
+                    scale = Mathf.Lerp(1.24f, 0.10f, s * s);
+                }
                 catA.SetMergeScale(scale);
                 catB.SetMergeScale(scale);
                 yield return null;
@@ -597,22 +794,37 @@ namespace UntangleCat.Core
                 YarnStrandData s = _currentLevel.strands[i];
                 bounds.Encapsulate(s.startPos);
                 bounds.Encapsulate(s.endPos);
-                bounds.Encapsulate(BezierUtility.Evaluate(s, 0.5f));
+                bounds.Encapsulate(BezierUtility.Evaluate(s, 0.25f));
+                bounds.Encapsulate(BezierUtility.Evaluate(s, 0.50f));
+                bounds.Encapsulate(BezierUtility.Evaluate(s, 0.75f));
             }
 
+            _boardBounds = bounds;
             float padX = 1.35f;
-            float padY = 1.85f;
+            float padY = 2.02f;
             float halfW = bounds.extents.x + padX;
             float halfH = bounds.extents.y + padY;
 
             float aspect = Mathf.Max(0.45f, _mainCam.aspect);
+            _lastCamAspect = _mainCam.aspect;
             float sizeByWidth = halfW / aspect;
             float ortho = Mathf.Max(4.2f, Mathf.Max(halfH, sizeByWidth));
 
-            _mainCam.orthographic = true;
-            _mainCam.orthographicSize = ortho;
+            _baseOrthoSize = ortho;
             // Shift camera slightly down in world space so board appears cleanly centered between top HUD and bottom bar
-            _mainCam.transform.position = new Vector3(bounds.center.x, bounds.center.y - 0.12f, -10f);
+            _baseCamCenter = new Vector2(bounds.center.x, bounds.center.y - 0.12f);
+
+            _mainCam.orthographic = true;
+            _mainCam.orthographicSize = _baseOrthoSize;
+            _mainCam.transform.position = new Vector3(_baseCamCenter.x, _baseCamCenter.y, -10f);
+
+            if (_tabletop != null)
+            {
+                _tabletop.UpdateLayout(_mainCam, _boardBounds);
+            }
+
+            ApplyCameraTransform();
+            _tabletop?.UpdateBackdropForCamera(_mainCam);
         }
 
         private bool IsPointerOverUI(Vector2 screenPos)

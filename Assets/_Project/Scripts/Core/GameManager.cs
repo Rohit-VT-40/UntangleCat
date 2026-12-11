@@ -22,11 +22,13 @@ namespace UntangleCat.Core
         private BoardController _board;
         private GameHUDController _hud;
         private AudioManager _audio;
+        private HapticsManager _haptics;
 
         private readonly Stack<int> _undoStack = new Stack<int>();
         private LevelData _currentLevel;
         private int _currentStage = 1;
         private int _lives;
+        private int _currentMaxLives = 4;
         private int _mistakes;
         private int _moves;
         private bool _roundEnded;
@@ -56,7 +58,7 @@ namespace UntangleCat.Core
             }
             cam.orthographic = true;
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(1.0f, 0.984f, 0.953f, 1f);
+            cam.backgroundColor = new Color(0.83f, 0.54f, 0.27f, 1f);
             cam.transform.position = new Vector3(0f, 0f, -10f);
         }
 
@@ -96,6 +98,11 @@ namespace UntangleCat.Core
             _audio = audioGo.AddComponent<AudioManager>();
             _audio.Initialize();
 
+            var hapticsGo = new GameObject("HapticsManager");
+            hapticsGo.transform.SetParent(transform, false);
+            _haptics = hapticsGo.AddComponent<HapticsManager>();
+            _haptics.Initialize();
+
             var boardGo = new GameObject("BoardController");
             boardGo.transform.SetParent(transform, false);
             _board = boardGo.AddComponent<BoardController>();
@@ -107,16 +114,46 @@ namespace UntangleCat.Core
             hudGo.transform.SetParent(transform, false);
             _hud = hudGo.AddComponent<GameHUDController>();
             _hud.Initialize(mainCam);
-            _hud.OnUndoClicked += HandleUndo;
+            _board.OnZoomChanged += _hud.RefreshZoomButtons;
+            _hud.OnPrevClicked += HandlePrev;
             _hud.OnHintClicked += HandleHint;
-            _hud.OnResetClicked += HandleReset;
+            _hud.OnNextClicked += HandleNext;
             _hud.OnRetryClicked += HandleRetry;
             _hud.OnNextStageClicked += HandleNextStage;
-            _hud.OnSoundToggled += HandleSoundToggle;
-            _hud.OnStageSelected += LoadStage;
+            _hud.OnHomePlayClicked += HandleHomePlay;
+            _hud.OnZoomInClicked += HandleZoomIn;
+            _hud.OnZoomOutClicked += HandleZoomOut;
+            _hud.RefreshZoomButtons(_board.ZoomTarget);
 
-            _hud.RefreshSoundButton(ProgressService.SoundEnabled);
-            LoadStage(ProgressService.HighestUnlockedStage);
+            _board.SetInputLocked(true);
+            _hud.ShowHomePage(true, ProgressService.HighestUnlockedStage);
+        }
+
+        private void HandleHomePlay()
+        {
+            _audio.PlayButtonClick();
+            _haptics.PlayUiClick();
+            _hud.PlayHomeExitTransition(() =>
+            {
+                _hud.ShowHomePage(false, ProgressService.HighestUnlockedStage);
+                LoadStage(ProgressService.HighestUnlockedStage);
+            });
+        }
+
+        private void HandleZoomIn()
+        {
+            if (_roundEnded) return;
+            _audio.PlayButtonClick();
+            _haptics.PlayUiClick();
+            _board.ZoomInStep();
+        }
+
+        private void HandleZoomOut()
+        {
+            if (_roundEnded) return;
+            _audio.PlayButtonClick();
+            _haptics.PlayUiClick();
+            _board.ZoomOutStep();
         }
 
         public void LoadStage(int stageNumber)
@@ -125,7 +162,8 @@ namespace UntangleCat.Core
             _currentStage = Mathf.Clamp(stageNumber, 1, LevelCatalog.TotalStages);
             _currentLevel = LevelCatalog.GetLevel(_currentStage);
 
-            _lives = _currentLevel.maxLives;
+            _currentMaxLives = _hud.SceneHeartCount > 0 ? _hud.SceneHeartCount : _currentLevel.maxLives;
+            _lives = _currentMaxLives;
             _mistakes = 0;
             _moves = 0;
             _roundEnded = false;
@@ -135,9 +173,8 @@ namespace UntangleCat.Core
             _hud.ShowOutOfLivesModal(false);
             _hud.ShowLevelCompleteModal(false, _currentStage, _currentLevel.stageName, 0);
             _hud.UpdateStageHeader(_currentStage, _currentLevel.stageName);
-            _hud.UpdateYarnsLeft(_currentLevel.strands.Count, _currentLevel.strands.Count);
-            _hud.UpdateLives(_lives, _currentLevel.maxLives);
-            _hud.SetActionStates(false, true);
+            _hud.UpdateLives(_lives, _currentMaxLives);
+            _hud.SetActionStates(_currentStage > 1, _currentStage < LevelCatalog.TotalStages, true);
 
             _board.LoadLevel(_currentLevel);
         }
@@ -149,14 +186,13 @@ namespace UntangleCat.Core
             _moves++;
             _undoStack.Push(strandId);
             _audio.PlayValidClear();
-            _hud.UpdateYarnsLeft(_board.RemainingCount, _currentLevel.strands.Count);
-            _hud.SetActionStates(_undoStack.Count > 0, true);
+            _haptics.PlayConnectClear();
 
             if (_board.RemainingCount <= 0)
             {
                 _roundEnded = true;
                 _board.SetInputLocked(true);
-                _hud.SetActionStates(false, false);
+                _hud.SetActionStates(false, false, false);
 
                 int earnedStars = _mistakes == 0 ? 3 : (_mistakes == 1 ? 2 : 1);
                 ProgressService.RecordStageClear(_currentStage, earnedStars);
@@ -167,6 +203,7 @@ namespace UntangleCat.Core
         private IEnumerator StageWinSequence(int earnedStars)
         {
             _audio.PlayStageWin();
+            _haptics.PlayStageWin();
             Vector3 center = Camera.main != null ? Camera.main.transform.position : Vector3.zero;
             ConfettiBurst.SpawnVictoryBurst(new Vector2(center.x, center.y), transform);
 
@@ -178,8 +215,12 @@ namespace UntangleCat.Core
                 earnedStars,
                 _moves,
                 _lives,
-                _currentLevel.maxLives,
-                idx => _audio.PlayStarPop(idx));
+                _currentMaxLives,
+                idx =>
+                {
+                    _audio.PlayStarPop(idx);
+                    _haptics.PlayStarPop(idx);
+                });
         }
 
         private void HandleStrandBlocked(int strandId)
@@ -188,17 +229,18 @@ namespace UntangleCat.Core
 
             _moves++;
             _audio.PlayBlockedBuzz();
+            _haptics.PlayBlockedBonk();
             _hud.ShowToast("Bonk! Another kitty is sitting on that yarn!");
 
             _lives = Mathf.Max(0, _lives - 1);
             _mistakes++;
-            _hud.UpdateLives(_lives, _currentLevel.maxLives);
+            _hud.UpdateLives(_lives, _currentMaxLives);
 
             if (_lives <= 0)
             {
                 _roundEnded = true;
                 _board.SetInputLocked(true);
-                _hud.SetActionStates(false, false);
+                _hud.SetActionStates(false, false, false);
                 StartCoroutine(OutOfLivesSequence());
             }
         }
@@ -207,18 +249,17 @@ namespace UntangleCat.Core
         {
             yield return new WaitForSeconds(0.32f);
             _audio.PlayOutOfLives();
+            _haptics.PlayOutOfLives();
             _hud.ShowOutOfLivesModal(true);
         }
 
-        private void HandleUndo()
+        private void HandlePrev()
         {
-            if (_roundEnded || _board.IsBusy || _undoStack.Count == 0) return;
+            if (_board.IsBusy || _currentStage <= 1) return;
 
             _audio.PlayButtonClick();
-            int lastId = _undoStack.Pop();
-            _board.RestoreStrand(lastId);
-            _hud.UpdateYarnsLeft(_board.RemainingCount, _currentLevel.strands.Count);
-            _hud.SetActionStates(_undoStack.Count > 0, true);
+            _haptics.PlayUiClick();
+            LoadStage(_currentStage - 1);
         }
 
         private void HandleHint()
@@ -226,6 +267,7 @@ namespace UntangleCat.Core
             if (_roundEnded || _board.IsBusy) return;
 
             _audio.PlayButtonClick();
+            _haptics.PlayUiClick();
             int hintId = _board.GetHintStrandId();
             if (hintId >= 0)
             {
@@ -233,34 +275,28 @@ namespace UntangleCat.Core
             }
         }
 
-        private void HandleReset()
+        private void HandleNext()
         {
-            if (_board.IsBusy) return;
+            if (_board.IsBusy || _currentStage >= LevelCatalog.TotalStages) return;
+
             _audio.PlayButtonClick();
-            LoadStage(_currentStage);
+            _haptics.PlayUiClick();
+            LoadStage(_currentStage + 1);
         }
 
         private void HandleRetry()
         {
             _audio.PlayButtonClick();
+            _haptics.PlayUiClick();
             LoadStage(_currentStage);
         }
 
         private void HandleNextStage()
         {
             _audio.PlayButtonClick();
+            _haptics.PlayUiClick();
             int next = _currentStage < LevelCatalog.TotalStages ? _currentStage + 1 : 1;
             LoadStage(next);
-        }
-
-        private void HandleSoundToggle()
-        {
-            ProgressService.SoundEnabled = !ProgressService.SoundEnabled;
-            _hud.RefreshSoundButton(ProgressService.SoundEnabled);
-            if (ProgressService.SoundEnabled)
-            {
-                _audio.PlayButtonClick();
-            }
         }
     }
 }

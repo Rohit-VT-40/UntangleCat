@@ -21,7 +21,7 @@ namespace UntangleCat.Visuals
         public static YarnRenderStyle ActiveStyle = YarnRenderStyle.Stitched;
 
         private const int CurveSegments = 60;
-        private const float HalfWidth = 0.092f;
+        private const float HalfWidth = 0.098f;
         private const float ShadowOffsetX = 0.04f;
         private const float ShadowOffsetY = -0.06f;
 
@@ -67,7 +67,7 @@ namespace UntangleCat.Visuals
             if (spriteShader == null) spriteShader = Shader.Find("Sprites/Default");
 
             _shadowMaterial = new Material(spriteShader);
-            _shadowLine = CreateShadowLine("Shadow", _shadowMaterial, 0.18f, new Color(0.22f, 0.14f, 0.09f, 0.12f), baseSort);
+            _shadowLine = CreateShadowLine("Shadow", _shadowMaterial, 0.195f, new Color(0.22f, 0.14f, 0.09f, 0.12f), baseSort);
 
             string shaderRes = ActiveStyle == YarnRenderStyle.Stitched ? "Shaders/StitchedYarn" : "Shaders/TwistedYarn";
             string shaderName = ActiveStyle == YarnRenderStyle.Stitched ? "UntangleCat/StitchedYarn" : "UntangleCat/TwistedYarn";

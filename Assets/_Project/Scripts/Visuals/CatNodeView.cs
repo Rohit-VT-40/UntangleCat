@@ -16,7 +16,7 @@ namespace UntangleCat.Visuals
             Dizzy
         }
 
-        private const float BaseScale = 0.72f;
+        private const float BaseScale = 0.76f;
 
         private int _strandId;
         private bool _isStartEnd;
