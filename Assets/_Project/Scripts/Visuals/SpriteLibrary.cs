@@ -107,11 +107,14 @@ namespace UntangleCat.Visuals
                 {
                     float nx = (x + 0.5f) / size * 2f - 1f;
                     float sdf = CatHeadSdf(nx, ny);
+                    float circleSdf = CatCircleSdf(nx, ny);
 
                     float aa = 0.022f;
-                    float outerAlpha = SmoothStep(0.022f + aa, 0.022f - aa, sdf);
-                    float innerCutout = SmoothStep(-0.052f - aa, -0.052f + aa, sdf);
-                    pixels[y * size + x] = new Color(1f, 1f, 1f, outerAlpha * innerCutout);
+                    float headOutline = SmoothStep(0.022f + aa, 0.022f - aa, sdf) *
+                                        SmoothStep(-0.052f - aa, -0.052f + aa, sdf);
+                    float circleRing = SmoothStep(0.022f + aa, 0.022f - aa, circleSdf) *
+                                       SmoothStep(-0.052f - aa, -0.052f + aa, circleSdf);
+                    pixels[y * size + x] = new Color(1f, 1f, 1f, Mathf.Max(headOutline, circleRing));
                 }
             }
 
@@ -119,25 +122,30 @@ namespace UntangleCat.Visuals
             return CreateSprite(tex, 256f);
         }
 
+        private static float CatCircleSdf(float x, float y)
+        {
+            return Vector2.Distance(new Vector2(x, y + 0.06f), Vector2.zero) - 0.72f;
+        }
+
         private static float CatHeadSdf(float x, float y)
         {
             // Plump circular cat head silhouette (slightly larger & distinctly round)
-            float head = Vector2.Distance(new Vector2(x, y + 0.05f), Vector2.zero) - 0.72f;
-            // Compact, cute cat ears perched neatly on the upper crown of the circle
+            float head = CatCircleSdf(x, y);
+            // Smaller, cute cat ears perched cleanly atop the circular rim
             float leftEar = RoundedTriangleSdf(
                 new Vector2(x, y),
-                new Vector2(-0.51f, 0.42f),
-                new Vector2(-0.44f, 0.77f),
-                new Vector2(-0.18f, 0.58f),
-                0.055f);
+                new Vector2(-0.47f, 0.45f),
+                new Vector2(-0.37f, 0.75f),
+                new Vector2(-0.15f, 0.57f),
+                0.045f);
             float rightEar = RoundedTriangleSdf(
                 new Vector2(x, y),
-                new Vector2(0.51f, 0.42f),
-                new Vector2(0.44f, 0.77f),
-                new Vector2(0.18f, 0.58f),
-                0.055f);
+                new Vector2(0.47f, 0.45f),
+                new Vector2(0.37f, 0.75f),
+                new Vector2(0.15f, 0.57f),
+                0.045f);
 
-            return SmoothMin(head, Mathf.Min(leftEar, rightEar), 0.032f);
+            return SmoothMin(head, Mathf.Min(leftEar, rightEar), 0.025f);
         }
 
         private static Sprite BuildCatFaceOverlaySprite()
@@ -159,9 +167,9 @@ namespace UntangleCat.Visuals
                     float nx = (x + 0.5f) / size * 2f - 1f;
                     Color outCol = Color.clear;
 
-                    // Inner ears (compact to fit smaller cute ears)
-                    float dLeftEar = RoundedTriangleSdf(new Vector2(nx, ny), new Vector2(-0.43f, 0.49f), new Vector2(-0.41f, 0.70f), new Vector2(-0.24f, 0.59f), 0.028f);
-                    float dRightEar = RoundedTriangleSdf(new Vector2(nx, ny), new Vector2(0.43f, 0.49f), new Vector2(0.41f, 0.70f), new Vector2(0.24f, 0.59f), 0.028f);
+                    // Inner ears (compact to fit smaller cute ears cleanly above the circle ring)
+                    float dLeftEar = RoundedTriangleSdf(new Vector2(nx, ny), new Vector2(-0.39f, 0.53f), new Vector2(-0.36f, 0.69f), new Vector2(-0.22f, 0.60f), 0.022f);
+                    float dRightEar = RoundedTriangleSdf(new Vector2(nx, ny), new Vector2(0.39f, 0.53f), new Vector2(0.36f, 0.69f), new Vector2(0.22f, 0.60f), 0.022f);
                     float earAlpha = SmoothStep(0.015f, -0.015f, Mathf.Min(dLeftEar, dRightEar));
                     outCol = AlphaOver(outCol, new Color(innerEarCol.r, innerEarCol.g, innerEarCol.b, innerEarCol.a * earAlpha));
 
