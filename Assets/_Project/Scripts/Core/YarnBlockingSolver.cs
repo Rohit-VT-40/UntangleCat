@@ -5,46 +5,37 @@ using UntangleCat.Data;
 namespace UntangleCat.Core
 {
     /// <summary>
-    /// Determines whether a yarn strand is blocked by any higher-layered active yarn or cat node,
-    /// provides hint candidates, and validates full-level solvability.
+    /// Determines whether a yarn strand is blocked by any other active cat node overlapping its path or ends,
+    /// ignoring pure yarn-on-yarn crossings, provides hint candidates, and validates full-level solvability.
     /// </summary>
     public static class BlockingSolver
     {
-        public const float CatVisualRadius = 0.28f;
-        public const float YarnHalfWidth = 0.07f;
-        public const float CatOnYarnBlockRadius = 0.38f;
+        public const float CatVisualRadius = 0.26f;
+        public const float YarnHalfWidth = 0.098f;
+        public const float CatOnYarnBlockRadius = 0.48f;
         public const float CatOnCatBlockRadius = 0.50f;
-        public const float YarnCrossBlockRadius = 0.16f;
         private const int SampleSegments = 28;
 
-        public static bool DoesUpperBlockLower(in YarnStrandData upper, in YarnStrandData lower)
+        public static bool DoesUpperBlockLower(in YarnStrandData otherCatOwner, in YarnStrandData target)
         {
-            if (upper.id == lower.id || upper.layerOrder <= lower.layerOrder)
+            if (otherCatOwner.id == target.id)
             {
                 return false;
             }
 
-            if (Vector2.Distance(upper.startPos, lower.startPos) < CatOnCatBlockRadius ||
-                Vector2.Distance(upper.startPos, lower.endPos) < CatOnCatBlockRadius ||
-                Vector2.Distance(upper.endPos, lower.startPos) < CatOnCatBlockRadius ||
-                Vector2.Distance(upper.endPos, lower.endPos) < CatOnCatBlockRadius)
+            if (Vector2.Distance(otherCatOwner.startPos, target.startPos) < CatOnCatBlockRadius ||
+                Vector2.Distance(otherCatOwner.startPos, target.endPos) < CatOnCatBlockRadius ||
+                Vector2.Distance(otherCatOwner.endPos, target.startPos) < CatOnCatBlockRadius ||
+                Vector2.Distance(otherCatOwner.endPos, target.endPos) < CatOnCatBlockRadius)
             {
                 return true;
             }
 
-            var lowerPoly = new List<Vector2>(SampleSegments + 1);
-            BezierUtility.SampleCurve(lower, SampleSegments, lowerPoly);
+            var targetPoly = new List<Vector2>(SampleSegments + 1);
+            BezierUtility.SampleCurve(target, SampleSegments, targetPoly);
 
-            if (BezierUtility.DistancePointToPolyline(upper.startPos, lowerPoly) < CatOnYarnBlockRadius ||
-                BezierUtility.DistancePointToPolyline(upper.endPos, lowerPoly) < CatOnYarnBlockRadius)
-            {
-                return true;
-            }
-
-            var upperPoly = new List<Vector2>(SampleSegments + 1);
-            BezierUtility.SampleCurve(upper, SampleSegments, upperPoly);
-
-            return BezierUtility.PolylinesOverlap(upperPoly, lowerPoly, YarnCrossBlockRadius);
+            return BezierUtility.DistancePointToPolyline(otherCatOwner.startPos, targetPoly) < CatOnYarnBlockRadius ||
+                   BezierUtility.DistancePointToPolyline(otherCatOwner.endPos, targetPoly) < CatOnYarnBlockRadius;
         }
 
         public struct BlockingHitInfo
@@ -79,16 +70,15 @@ namespace UntangleCat.Core
                 return default;
             }
 
-            var activeBlockers = new List<(YarnStrandData strand, List<Vector2> poly)>();
+            // Collect all active other strands so any overlapping cat face blocks regardless of layer order;
+            // pure yarn-on-yarn crossings are ignored.
+            var activeBlockers = new List<YarnStrandData>();
             for (int i = 0; i < allStrands.Count; i++)
             {
                 YarnStrandData other = allStrands[i];
-                if (other.id == targetStrandId || other.layerOrder <= target.layerOrder) continue;
+                if (other.id == targetStrandId) continue;
                 if (clearedIds != null && clearedIds.Contains(other.id)) continue;
-
-                var poly = new List<Vector2>(SampleSegments + 1);
-                BezierUtility.SampleCurve(other, SampleSegments, poly);
-                activeBlockers.Add((other, poly));
+                activeBlockers.Add(other);
             }
 
             if (activeBlockers.Count == 0)
@@ -96,30 +86,26 @@ namespace UntangleCat.Core
                 return default;
             }
 
-            const int marchSteps = 32;
-            Vector2 prevA = target.startPos;
-            Vector2 prevB = target.endPos;
-
+            const int marchSteps = 40;
             for (int i = 0; i <= marchSteps; i++)
             {
                 float inwardT = (i / (float)marchSteps) * 0.5f;
                 Vector2 ptA = BezierUtility.Evaluate(target, inwardT);
                 Vector2 ptB = BezierUtility.Evaluate(target, 1f - inwardT);
 
-                // 1. Check blocking cat heads against both advancing cats
                 for (int b = 0; b < activeBlockers.Count; b++)
                 {
-                    YarnStrandData other = activeBlockers[b].strand;
+                    YarnStrandData other = activeBlockers[b];
                     float dAStart = Vector2.Distance(ptA, other.startPos);
                     float dAEnd = Vector2.Distance(ptA, other.endPos);
                     float dBStart = Vector2.Distance(ptB, other.startPos);
                     float dBEnd = Vector2.Distance(ptB, other.endPos);
 
                     float minD = Mathf.Min(Mathf.Min(dAStart, dAEnd), Mathf.Min(dBStart, dBEnd));
-                    if (minD < CatOnYarnBlockRadius)
+                    if (minD < CatOnCatBlockRadius)
                     {
                         bool hitStart = Mathf.Min(dAStart, dBStart) <= Mathf.Min(dAEnd, dBEnd);
-                        float clampedT = Mathf.Clamp(inwardT, 0.09f, 0.44f);
+                        float clampedT = Mathf.Clamp(inwardT, 0.08f, 0.44f);
                         return new BlockingHitInfo
                         {
                             IsBlocked = true,
@@ -131,55 +117,27 @@ namespace UntangleCat.Core
                         };
                     }
                 }
-
-                // 2. Check yarn crossing collisions along both inward segments
-                if (i > 0)
-                {
-                    for (int b = 0; b < activeBlockers.Count; b++)
-                    {
-                        List<Vector2> otherPoly = activeBlockers[b].poly;
-                        for (int s = 0; s < otherPoly.Count - 1; s++)
-                        {
-                            bool hitA = BezierUtility.SegmentsIntersect(prevA, ptA, otherPoly[s], otherPoly[s + 1]) ||
-                                        BezierUtility.DistancePointToSegment(ptA, otherPoly[s], otherPoly[s + 1]) < YarnCrossBlockRadius;
-                            bool hitB = BezierUtility.SegmentsIntersect(prevB, ptB, otherPoly[s], otherPoly[s + 1]) ||
-                                        BezierUtility.DistancePointToSegment(ptB, otherPoly[s], otherPoly[s + 1]) < YarnCrossBlockRadius;
-
-                            if (hitA || hitB)
-                            {
-                                float clampedT = Mathf.Clamp(inwardT, 0.09f, 0.44f);
-                                return new BlockingHitInfo
-                                {
-                                    IsBlocked = true,
-                                    InwardT = clampedT,
-                                    BlockerStrandId = activeBlockers[b].strand.id,
-                                    HitBlockerStartCat = false,
-                                    HitBlockerEndCat = false,
-                                    ImpactPosition = hitA ? ptA : ptB
-                                };
-                            }
-                        }
-                    }
-                }
-
-                prevA = ptA;
-                prevB = ptB;
             }
 
-            // Fallback in case endpoint proximity triggered IsStrandBlocked
+            // Fallback in case endpoint/polyline proximity triggered DoesUpperBlockLower between march steps
             for (int b = 0; b < activeBlockers.Count; b++)
             {
-                if (DoesUpperBlockLower(activeBlockers[b].strand, target))
+                YarnStrandData other = activeBlockers[b];
+                if (DoesUpperBlockLower(other, target))
                 {
+                    var targetPoly = new List<Vector2>(SampleSegments + 1);
+                    BezierUtility.SampleCurve(target, SampleSegments, targetPoly);
+                    bool hitStart = BezierUtility.DistancePointToPolyline(other.startPos, targetPoly) <=
+                                    BezierUtility.DistancePointToPolyline(other.endPos, targetPoly);
                     float clampedT = 0.14f;
                     return new BlockingHitInfo
                     {
                         IsBlocked = true,
                         InwardT = clampedT,
-                        BlockerStrandId = activeBlockers[b].strand.id,
-                        HitBlockerStartCat = true,
-                        HitBlockerEndCat = true,
-                        ImpactPosition = BezierUtility.Evaluate(target, clampedT)
+                        BlockerStrandId = other.id,
+                        HitBlockerStartCat = hitStart,
+                        HitBlockerEndCat = !hitStart,
+                        ImpactPosition = hitStart ? other.startPos : other.endPos
                     };
                 }
             }

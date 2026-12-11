@@ -65,7 +65,7 @@ namespace UntangleCat.Visuals
             _breathPhase = Random.Range(0f, Mathf.PI * 2f);
             _blinkTimer = Random.Range(1.5f, 4.5f);
 
-            int baseSort = layerOrder * 10 + 3;
+            int baseSort = 220 + layerOrder * 10 + 3;
 
             _visualRoot = new GameObject("VisualRoot").transform;
             _visualRoot.SetParent(transform, false);
@@ -108,7 +108,7 @@ namespace UntangleCat.Visuals
 
         public void SetSortingBoost(int extraOrder)
         {
-            int baseSort = _layerOrder * 10 + 3 + extraOrder;
+            int baseSort = 220 + _layerOrder * 10 + 3 + extraOrder;
             _shadowRenderer.sortingOrder = baseSort;
             _haloRenderer.sortingOrder = baseSort + 1;
             _baseRenderer.sortingOrder = baseSort + 2;

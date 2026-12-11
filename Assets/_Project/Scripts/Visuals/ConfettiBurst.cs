@@ -70,7 +70,7 @@ namespace UntangleCat.Visuals
                 "GlowFlash",
                 SpriteLibrary.SoftShadow,
                 Color.Lerp(yarnColor, Color.white, 0.72f),
-                505,
+                655,
                 0.35f,
                 1.55f,
                 0.28f);
@@ -80,7 +80,7 @@ namespace UntangleCat.Visuals
                 "ConnectRingOuter",
                 SpriteLibrary.HaloRing,
                 Color.Lerp(yarnColor, Color.white, 0.18f),
-                510,
+                660,
                 0.32f,
                 1.65f,
                 0.48f);
@@ -89,7 +89,7 @@ namespace UntangleCat.Visuals
                 "ConnectRingInner",
                 SpriteLibrary.HaloRing,
                 new Color(1.0f, 0.92f, 0.62f, 0.95f),
-                512,
+                662,
                 0.22f,
                 1.18f,
                 0.36f);
@@ -159,7 +159,7 @@ namespace UntangleCat.Visuals
                 var sr = pGo.AddComponent<SpriteRenderer>();
                 int pick = forceSparkles ? (i % 2 == 0 ? 2 : 0) : (i % 3);
                 sr.sprite = pick == 0 ? SpriteLibrary.StarFilled : (pick == 1 ? SpriteLibrary.HeartFilled : SpriteLibrary.Sparkle);
-                sr.sortingOrder = 500 + (pick == 2 ? 4 : 0);
+                sr.sortingOrder = 650 + (pick == 2 ? 4 : 0);
 
                 Color col = rainbow
                     ? victoryColors[i % victoryColors.Length]
@@ -209,7 +209,7 @@ namespace UntangleCat.Visuals
             ringGo.transform.SetParent(transform, false);
             var sr = ringGo.AddComponent<SpriteRenderer>();
             sr.sprite = SpriteLibrary.HaloRing;
-            sr.sortingOrder = 520;
+            sr.sortingOrder = 670;
             Color red = new Color(0.96f, 0.24f, 0.30f, 1f);
             sr.color = red;
             ringGo.transform.localScale = Vector3.one * 0.65f;

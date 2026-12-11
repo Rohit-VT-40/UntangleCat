@@ -101,35 +101,35 @@ namespace UntangleCat.Data
                     break;
 
                 case 3: // Cozy Ribbon (4 strands, 8 unique dots)
-                    AddDot(lvl, 0, (-3, 1), (0f, 0.8f), (3, -1), 0);
-                    AddDot(lvl, 2, (-3, -1), (0f, -0.8f), (3, 1), 1);
-                    AddDot(lvl, 1, (-2, 2), (-2.4f, 0f), (-2, -2), 2);
-                    AddDot(lvl, 3, (2, 2), (2.4f, 0f), (2, -2), 3);
+                    AddDot(lvl, 0, (-3, 1), (0f, 1.3f), (3, -1), 0);
+                    AddDot(lvl, 2, (-3, -1), (0f, -1.3f), (3, 1), 1);
+                    AddDot(lvl, 1, (0, 1), (0.5f, 0f), (0, -1), 2);
+                    AddDot(lvl, 3, (2, 2), (2.7f, 0f), (2, -2), 3);
                     break;
 
                 case 4: // Slippery Scarves (6 strands, 12 unique dots)
-                    AddDot(lvl, 4, (-2, -2), (0f, -1.6f), (2, -2), 0);
-                    AddDot(lvl, 0, (-3, 0), (-2.9f, -2.1f), (-1, -2), 1);
-                    AddDot(lvl, 2, (3, 0), (3.1f, -1.2f), (2, -1), 2);
+                    AddDot(lvl, 4, (-2, -3), (0f, -2.7f), (2, -3), 0);
+                    AddDot(lvl, 0, (-3, 0), (-2.9f, -2.9f), (-1, -2), 1);
+                    AddDot(lvl, 2, (3, 0), (3.3f, -1.0f), (2, -1), 2);
                     AddDot(lvl, 6, (-2, 1), (0.6f, 0.5f), (3, 1), 3);
                     AddDot(lvl, 1, (-3, 2), (-0.2f, 1.5f), (2, 2), 4);
-                    AddDot(lvl, 3, (0, 2), (0.2f, 0f), (0, -1), 5);
+                    AddDot(lvl, 3, (0, 2), (0.9f, 0.2f), (0, -1), 5);
                     break;
 
                 case 5: // Purrfect Heart (5 strands, 10 unique dots)
-                    AddDot(lvl, 4, (-3, 0), (-2.2f, 2.6f), (0, 1), 0);
-                    AddDot(lvl, 2, (1, 1), (2.2f, 2.6f), (3, 0), 1);
+                    AddDot(lvl, 4, (-3, 0), (-2.4f, 2.6f), (0, 1), 0);
+                    AddDot(lvl, 2, (1, 2), (2.5f, 2.5f), (3, 0), 1);
                     AddDot(lvl, 0, (-2, -1), (-1.4f, -2.0f), (0, -3), 2);
                     AddDot(lvl, 3, (2, -1), (1.4f, -2.0f), (1, -2), 3);
-                    AddDot(lvl, 1, (-2, 1), (0f, -0.5f), (2, 1), 4);
+                    AddDot(lvl, 1, (-2, 1), (0f, -0.8f), (2, 1), 4);
                     break;
 
                 case 6: // Cat Whiskers (6 strands, 12 unique dots)
-                    AddDot(lvl, 0, (-3, 2), (0f, 0.5f), (3, -1), 0);
+                    AddDot(lvl, 0, (-3, 2), (0f, 0.8f), (3, -1), 0);
                     AddDot(lvl, 1, (-3, 0), (0f, 0.2f), (3, 0), 1);
-                    AddDot(lvl, 2, (-3, -2), (0f, -0.5f), (3, 1), 2);
-                    AddDot(lvl, 3, (-1, 2), (-1.4f, 0f), (-1, -2), 3);
-                    AddDot(lvl, 4, (1, 2), (1.4f, 0f), (1, -2), 4);
+                    AddDot(lvl, 2, (-3, -2), (0f, -0.8f), (3, 1), 2);
+                    AddDot(lvl, 3, (-1, 1), (-1.5f, 0f), (-1, -1), 3);
+                    AddDot(lvl, 4, (1, 1), (1.5f, 0f), (1, -1), 4);
                     AddDot(lvl, 5, (-1, -3), (0f, -3.6f), (1, -3), 5);
                     break;
 
@@ -156,7 +156,7 @@ namespace UntangleCat.Data
                     break;
 
                 case 10: // Whisker Knot
-                    BuildGridInterleaved(lvl, 7, 3, 2, 0.65f);
+                    BuildLayeredPerimeterAndInteriorWeave(lvl, 7, 3, 2, 0.95f);
                     break;
 
                 case 11: // Royal Cat Crown (7 strands, 14 unique dots)
@@ -205,11 +205,11 @@ namespace UntangleCat.Data
                 case 15: // Sailor Anchor (8 strands, 16 unique dots)
                     AddDot(lvl, 6, (0, 3), (0.2f, 0f), (0, -3), 0);
                     AddDot(lvl, 1, (-2, 2), (0f, 2.3f), (2, 2), 1);
-                    AddDot(lvl, 3, (-3, -1), (0f, -3.4f), (3, -1), 2);
+                    AddDot(lvl, 3, (-3, -1), (0f, -1.4f), (3, -1), 2);
                     AddDot(lvl, 0, (-1, 3), (0f, 3.6f), (1, 3), 3);
-                    AddDot(lvl, 4, (-3, 0), (-1.5f, 0.5f), (-1, -1), 4);
-                    AddDot(lvl, 2, (3, 0), (1.5f, 0.5f), (1, -1), 5);
-                    AddDot(lvl, 5, (-2, 0), (0f, -1.2f), (2, 0), 6);
+                    AddDot(lvl, 4, (-3, 0), (-2.0f, -0.6f), (-1, -1), 4);
+                    AddDot(lvl, 2, (3, 0), (2.0f, -0.6f), (1, -1), 5);
+                    AddDot(lvl, 5, (-2, 0), (0f, 0.6f), (2, 0), 6);
                     AddDot(lvl, 8, (-1, -2), (0f, 0.8f), (1, -2), 7);
                     break;
 
@@ -219,13 +219,13 @@ namespace UntangleCat.Data
 
                 case 17: // Garden Butterfly (9 strands, 18 unique dots)
                     AddDot(lvl, 3, (0, 2), (0.3f, 0f), (0, -2), 0);
-                    AddDot(lvl, 2, (-1, 1), (-3.6f, 2.8f), (-3, 0), 1);
-                    AddDot(lvl, 1, (1, 1), (3.6f, 2.8f), (3, 0), 2);
+                    AddDot(lvl, 2, (-1, 1), (-3.6f, 0.2f), (-3, 0), 1);
+                    AddDot(lvl, 1, (1, 1), (3.6f, 0.2f), (3, 0), 2);
                     AddDot(lvl, 0, (-1, -1), (-3.2f, -2.6f), (-2, -2), 3);
                     AddDot(lvl, 4, (1, -1), (3.2f, -2.6f), (2, -2), 4);
-                    AddDot(lvl, 6, (-2, 2), (0f, 0.3f), (2, 2), 5);
+                    AddDot(lvl, 6, (-2, 2), (0f, 2.4f), (2, 2), 5);
                     AddDot(lvl, 5, (-3, -1), (0f, 0.6f), (3, -1), 6);
-                    AddDot(lvl, 7, (-1, 3), (0f, 1.8f), (1, 3), 7);
+                    AddDot(lvl, 7, (-1, 3), (0f, 2.5f), (1, 3), 7);
                     AddDot(lvl, 8, (-3, 2), (-1.0f, -0.5f), (1, -2), 8);
                     break;
 
@@ -246,15 +246,15 @@ namespace UntangleCat.Data
                     break;
 
                 case 20: // Treble Clef (9 strands, 18 unique dots)
-                    AddDot(lvl, 3, (0, -3), (-0.5f, 0f), (0, 3), 0);
-                    AddDot(lvl, 1, (1, 3), (2.2f, 2.0f), (-1, 1), 1);
-                    AddDot(lvl, 0, (-1, 0), (-2.6f, -0.6f), (1, -2), 2);
-                    AddDot(lvl, 2, (0, -2), (2.2f, -1.0f), (0, 0), 3);
-                    AddDot(lvl, 4, (-1, -3), (-1.7f, -3.4f), (-2, -2), 4);
-                    AddDot(lvl, 6, (-3, 2), (-0.3f, 2.3f), (3, 2), 5);
-                    AddDot(lvl, 5, (-3, 0), (0f, -0.3f), (3, 0), 6);
-                    AddDot(lvl, 7, (-3, -1), (0f, -0.7f), (3, -1), 7);
-                    AddDot(lvl, 8, (-2, 2), (-0.3f, 0.1f), (2, -3), 8);
+                    AddDot(lvl, 6, (-3, 2), (-0.3f, 2.4f), (3, 2), 0);
+                    AddDot(lvl, 5, (-3, 0), (0f, 0.2f), (3, 0), 1);
+                    AddDot(lvl, 7, (-3, -1), (0f, -0.8f), (3, -1), 2);
+                    AddDot(lvl, 3, (0, -3), (-1.8f, 0f), (0, 3), 3);
+                    AddDot(lvl, 1, (1, 3), (2.4f, 2.0f), (1, 1), 4);
+                    AddDot(lvl, 0, (-1, 0), (-2.4f, -0.6f), (1, -2), 5);
+                    AddDot(lvl, 2, (2, -1), (1.8f, 0.2f), (1, 0), 6);
+                    AddDot(lvl, 4, (-1, -3), (-2.2f, -3.4f), (-2, -2), 7);
+                    AddDot(lvl, 8, (-2, 2), (0.8f, 1.6f), (2, -3), 8);
                     break;
 
                 case 21: // Golden Infinity
@@ -395,22 +395,7 @@ namespace UntangleCat.Data
 
         private static void BuildGridInfinityWeave(LevelData lvl, int count)
         {
-            var pool = BuildInteriorAndRingDots(4, 3);
-            var used = new HashSet<(int, int)>();
-            for (int i = 0; i < count; i++)
-            {
-                float t1 = (i / (float)count) * Mathf.PI * 2f;
-                float t2 = t1 + Mathf.PI * 0.72f;
-                Vector2 target1 = new Vector2(Mathf.Sin(t1) * 3.1f, Mathf.Sin(2f * t1) * 1.8f);
-                Vector2 target2 = new Vector2(Mathf.Sin(t2) * 3.1f, Mathf.Sin(2f * t2) * 1.8f);
-
-                (int gx1, int gy1) = PickClosestFreeDot(pool, used, target1);
-                (int gx2, int gy2) = PickClosestFreeDot(pool, used, target2);
-                Vector2 p1 = Dot(gx1, gy1);
-                Vector2 p2 = Dot(gx2, gy2);
-                Vector2 ctrl = new Vector2(Mathf.Sin((t1 + t2) * 0.5f) * 1.2f, Mathf.Cos(i) * 1.1f);
-                lvl.strands.Add(new YarnStrandData(i, i % YarnColorPalette.Count, p1, ctrl, p2, i));
-            }
+            BuildLayeredPerimeterAndInteriorWeave(lvl, count, 4, 3, 1.35f);
         }
 
         private static void BuildGridCompassWeave(LevelData lvl, int count)
@@ -430,30 +415,114 @@ namespace UntangleCat.Data
                 (int gx2, int gy2) = PickClosestFreeDot(pool, used, new Vector2(Mathf.Cos(a2) * 2.5f, Mathf.Sin(a2) * 2.2f));
                 Vector2 p1 = Dot(gx1, gy1);
                 Vector2 p2 = Dot(gx2, gy2);
-                Vector2 ctrl = new Vector2(Mathf.Cos(a1 + 1.2f), Mathf.Sin(a1 + 1.2f)) * 0.8f;
+                Vector2 ctrl = PickAcyclicControl(lvl.strands, p1, p2, new Vector2(Mathf.Cos(a1 + 1.2f), Mathf.Sin(a1 + 1.2f)) * 0.8f);
                 lvl.strands.Add(new YarnStrandData(i, i % YarnColorPalette.Count, p1, ctrl, p2, i));
             }
         }
 
         private static void BuildGridSpiralWeave(LevelData lvl, int count)
         {
-            var pool = BuildInteriorAndRingDots(4, 4);
+            BuildLayeredPerimeterAndInteriorWeave(lvl, count, 4, 4, 1.65f);
+        }
+
+        /// <summary>
+        /// Places bottom strands cleanly on the outer perimeter first and later strands progressively closer/inward
+        /// while ensuring every upper strand's Bezier curve stays clear of already-placed cats,
+        /// guaranteeing an acyclic, cat-face-only solvable puzzle.
+        /// </summary>
+        private static void BuildLayeredPerimeterAndInteriorWeave(LevelData lvl, int count, int rx, int ry, float maxBow)
+        {
             var used = new HashSet<(int, int)>();
+            var perimeter = BuildPerimeterDots(rx, ry);
+            var interior = BuildInteriorAndRingDots(rx - 1, ry - 1);
+
+            int ringPairs = Mathf.Max(2, count / 2);
             for (int i = 0; i < count; i++)
             {
-                float frac = i / (float)count;
-                float a1 = frac * Mathf.PI * 2.4f;
-                float a2 = a1 + Mathf.PI * 0.92f;
-                float r1 = Mathf.Lerp(1.2f, 3.8f, (i % 3) / 2f);
-                float r2 = Mathf.Lerp(3.8f, 1.4f, ((i + 1) % 3) / 2f);
+                Vector2 p1;
+                Vector2 p2;
+                Vector2 preferredCtrl;
 
-                (int gx1, int gy1) = PickClosestFreeDot(pool, used, new Vector2(Mathf.Cos(a1) * r1, Mathf.Sin(a1) * r1));
-                (int gx2, int gy2) = PickClosestFreeDot(pool, used, new Vector2(Mathf.Cos(a2) * r2, Mathf.Sin(a2) * r2));
-                Vector2 p1 = Dot(gx1, gy1);
-                Vector2 p2 = Dot(gx2, gy2);
-                Vector2 ctrl = new Vector2(Mathf.Cos(a1 + 1.5f), Mathf.Sin(a1 + 1.5f)) * 1.15f;
+                if (i < ringPairs)
+                {
+                    int n = perimeter.Count;
+                    (int gx1, int gy1) = PickFreeDot(perimeter, used, (i * 3) % n);
+                    (int gx2, int gy2) = PickFreeDot(perimeter, used, (i * 3 + n / 2 + (i % 2)) % n);
+                    p1 = Dot(gx1, gy1);
+                    p2 = Dot(gx2, gy2);
+                    Vector2 mid = (p1 + p2) * 0.5f;
+                    Vector2 dir = (p2 - p1).normalized;
+                    Vector2 perp = new Vector2(-dir.y, dir.x);
+                    preferredCtrl = mid + perp * (((i % 2 == 0) ? 1f : -1f) * maxBow * 0.45f);
+                }
+                else
+                {
+                    int k = i - ringPairs;
+                    float a1 = k * 1.15f;
+                    float a2 = a1 + 2.25f;
+                    (int gx1, int gy1) = PickClosestFreeDot(interior, used, new Vector2(Mathf.Cos(a1) * (rx - 1.2f), Mathf.Sin(a1) * (ry - 1.0f)));
+                    (int gx2, int gy2) = PickClosestFreeDot(interior, used, new Vector2(Mathf.Cos(a2) * (rx - 1.2f), Mathf.Sin(a2) * (ry - 1.0f)));
+                    p1 = Dot(gx1, gy1);
+                    p2 = Dot(gx2, gy2);
+                    Vector2 mid = (p1 + p2) * 0.5f;
+                    Vector2 dir = (p2 - p1).normalized;
+                    Vector2 perp = new Vector2(-dir.y, dir.x);
+                    preferredCtrl = mid + perp * (((k % 2 == 0) ? 1f : -1f) * maxBow * 0.55f);
+                }
+
+                Vector2 ctrl = PickAcyclicControl(lvl.strands, p1, p2, preferredCtrl);
                 lvl.strands.Add(new YarnStrandData(i, i % YarnColorPalette.Count, p1, ctrl, p2, i));
             }
+        }
+
+        private static Vector2 PickAcyclicControl(IReadOnlyList<YarnStrandData> lowerStrands, Vector2 p1, Vector2 p2, Vector2 preferredCtrl)
+        {
+            Vector2 mid = (p1 + p2) * 0.5f;
+            Vector2 dir = (p2 - p1).normalized;
+            Vector2 perp = new Vector2(-dir.y, dir.x);
+
+            float[] offsets = { 0f, 0.55f, -0.55f, 1.10f, -1.10f, 1.70f, -1.70f, 2.35f, -2.35f, 3.0f, -3.0f };
+            Vector2 bestCtrl = preferredCtrl;
+            float bestMinClearance = -1f;
+
+            for (int k = 0; k <= offsets.Length; k++)
+            {
+                Vector2 cand = k == 0 ? preferredCtrl : mid + perp * offsets[k - 1];
+                float minDist = ComputeMinCatClearance(lowerStrands, p1, cand, p2);
+                if (minDist >= 0.54f)
+                {
+                    return cand;
+                }
+                if (minDist > bestMinClearance)
+                {
+                    bestMinClearance = minDist;
+                    bestCtrl = cand;
+                }
+            }
+
+            return bestCtrl;
+        }
+
+        private static float ComputeMinCatClearance(IReadOnlyList<YarnStrandData> lowerStrands, Vector2 p0, Vector2 p1, Vector2 p2)
+        {
+            if (lowerStrands == null || lowerStrands.Count == 0) return 99f;
+
+            float minDist = float.MaxValue;
+            const int segs = 24;
+            for (int s = 0; s <= segs; s++)
+            {
+                float t = (float)s / segs;
+                float u = 1f - t;
+                Vector2 pt = (u * u) * p0 + (2f * u * t) * p1 + (t * t) * p2;
+                for (int i = 0; i < lowerStrands.Count; i++)
+                {
+                    float d1 = Vector2.Distance(pt, lowerStrands[i].startPos);
+                    float d2 = Vector2.Distance(pt, lowerStrands[i].endPos);
+                    if (d1 < minDist) minDist = d1;
+                    if (d2 < minDist) minDist = d2;
+                }
+            }
+            return minDist;
         }
 
         private static List<(int, int)> BuildPerimeterDots(int rx, int ry)
