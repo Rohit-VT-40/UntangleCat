@@ -1,0 +1,717 @@
+fileFormatVersion: 2
+guid: 14ae56cedad1e2b43b9e49333c0791e6
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: -8611940397617765081
+    second: CatUntangle_UI_SpriteSheet_0
+  - first:
+      213: -3974588102274400775
+    second: CatUntangle_UI_SpriteSheet_1
+  - first:
+      213: -171122304932379509
+    second: CatUntangle_UI_SpriteSheet_2
+  - first:
+      213: -4711050597798133177
+    second: CatUntangle_UI_SpriteSheet_3
+  - first:
+      213: -8137580852822230541
+    second: CatUntangle_UI_SpriteSheet_4
+  - first:
+      213: 3702424221166462606
+    second: CatUntangle_UI_SpriteSheet_5
+  - first:
+      213: -8038286308939483395
+    second: CatUntangle_UI_SpriteSheet_6
+  - first:
+      213: -6183943015166298872
+    second: CatUntangle_UI_SpriteSheet_7
+  - first:
+      213: -4663116696689549477
+    second: CatUntangle_UI_SpriteSheet_8
+  - first:
+      213: -6387695695292874433
+    second: CatUntangle_UI_SpriteSheet_9
+  - first:
+      213: 4181853295913607197
+    second: CatUntangle_UI_SpriteSheet_10
+  - first:
+      213: -556524207412251387
+    second: CatUntangle_UI_SpriteSheet_11
+  - first:
+      213: -3252870517944649140
+    second: CatUntangle_UI_SpriteSheet_12
+  - first:
+      213: -6236775543333910233
+    second: CatUntangle_UI_SpriteSheet_13
+  - first:
+      213: 2700313564802302631
+    second: CatUntangle_UI_SpriteSheet_14
+  - first:
+      213: -8613648622019501834
+    second: CatUntangle_UI_SpriteSheet_15
+  - first:
+      213: -2976905365650496178
+    second: CatUntangle_UI_SpriteSheet_16
+  - first:
+      213: -6297128672134427221
+    second: CatUntangle_UI_SpriteSheet_17
+  - first:
+      213: 6092740811245563296
+    second: CatUntangle_UI_SpriteSheet_18
+  - first:
+      213: -6154083023925664240
+    second: CatUntangle_UI_SpriteSheet_19
+  - first:
+      213: -1847917788447610238
+    second: pill_purple_bar
+  - first:
+      213: -8815602456369253614
+    second: btn_green_play
+  - first:
+      213: -6122342084117562089
+    second: btn_yellow_tab
+  - first:
+      213: -5613210306734217560
+    second: btn_circle_purple
+  - first:
+      213: -4280916269920637530
+    second: nav_purple_bar
+  - first:
+      213: -5701537875769179257
+    second: btn_plus_green
+  - first:
+      213: 788815409864255346
+    second: btn_gear_purple
+  - first:
+      213: 4430666381025978521
+    second: badge_alert_red
+  - first:
+      213: 3670825066726640139
+    second: icon_coin_paw
+  - first:
+      213: 8084181144891495241
+    second: icon_heart
+  - first:
+      213: 4031653949511120427
+    second: icon_play_triangle
+  - first:
+      213: 5836251059971700538
+    second: icon_paw_green
+  - first:
+      213: -4241670346897774707
+    second: icon_gift
+  - first:
+      213: 5671965764122512287
+    second: icon_target
+  - first:
+      213: -2459231281210174493
+    second: icon_shop
+  - first:
+      213: 3356099427628696306
+    second: icon_noads
+  - first:
+      213: -7732651267310571429
+    second: icon_trophy
+  - first:
+      213: 2143974890651107279
+    second: icon_house
+  - first:
+      213: 459340396474672020
+    second: icon_book
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 1
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 2
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 100
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 1
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationDetail: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Android
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: WebGL
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: pill_purple_bar
+      rect:
+        serializedVersion: 2
+        x: 24
+        y: 924
+        width: 280
+        height: 76
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 38, y: 12, z: 38, w: 12}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 28a6475ef80ea56e0800000000000000
+      internalID: -1847917788447610238
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: btn_green_play
+      rect:
+        serializedVersion: 2
+        x: 328
+        y: 872
+        width: 460
+        height: 128
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 64, y: 18, z: 64, w: 18}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 213bc03e540b8a580800000000000000
+      internalID: -8815602456369253614
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: btn_yellow_tab
+      rect:
+        serializedVersion: 2
+        x: 812
+        y: 932
+        width: 220
+        height: 68
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 34, y: 12, z: 34, w: 12}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 71d7fb2ef42190ba0800000000000000
+      internalID: -6122342084117562089
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: btn_circle_purple
+      rect:
+        serializedVersion: 2
+        x: 1056
+        y: 872
+        width: 128
+        height: 128
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8a6ab8157fed912b0800000000000000
+      internalID: -5613210306734217560
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: nav_purple_bar
+      rect:
+        serializedVersion: 2
+        x: 24
+        y: 708
+        width: 720
+        height: 140
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6ada03275512794c0800000000000000
+      internalID: -4280916269920637530
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: btn_plus_green
+      rect:
+        serializedVersion: 2
+        x: 768
+        y: 752
+        width: 96
+        height: 96
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 783c751928110e0b0800000000000000
+      internalID: -5701537875769179257
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: btn_gear_purple
+      rect:
+        serializedVersion: 2
+        x: 888
+        y: 720
+        width: 128
+        height: 128
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 277205a9f6f62fa00800000000000000
+      internalID: 788815409864255346
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: badge_alert_red
+      rect:
+        serializedVersion: 2
+        x: 1040
+        y: 784
+        width: 64
+        height: 64
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 998a15f4993ec7d30800000000000000
+      internalID: 4430666381025978521
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: icon_coin_paw
+      rect:
+        serializedVersion: 2
+        x: 1128
+        y: 720
+        width: 128
+        height: 128
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b0a47d603f361f230800000000000000
+      internalID: 3670825066726640139
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: icon_heart
+      rect:
+        serializedVersion: 2
+        x: 24
+        y: 556
+        width: 128
+        height: 128
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9431b216be7c03070800000000000000
+      internalID: 8084181144891495241
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: icon_play_triangle
+      rect:
+        serializedVersion: 2
+        x: 176
+        y: 604
+        width: 80
+        height: 80
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b2639ed08ef43f730800000000000000
+      internalID: 4031653949511120427
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: icon_paw_green
+      rect:
+        serializedVersion: 2
+        x: 280
+        y: 620
+        width: 64
+        height: 64
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a373c91da678ef050800000000000000
+      internalID: 5836251059971700538
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: icon_gift
+      rect:
+        serializedVersion: 2
+        x: 368
+        y: 556
+        width: 128
+        height: 128
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: d87a9d6fa4f8225c0800000000000000
+      internalID: -4241670346897774707
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: icon_target
+      rect:
+        serializedVersion: 2
+        x: 520
+        y: 556
+        width: 128
+        height: 128
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f9b03b4afced6be40800000000000000
+      internalID: 5671965764122512287
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: icon_shop
+      rect:
+        serializedVersion: 2
+        x: 672
+        y: 556
+        width: 128
+        height: 128
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3e350f6ed2e0fddd0800000000000000
+      internalID: -2459231281210174493
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: icon_noads
+      rect:
+        serializedVersion: 2
+        x: 824
+        y: 556
+        width: 128
+        height: 128
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2f243b6e5a2439e20800000000000000
+      internalID: 3356099427628696306
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: icon_trophy
+      rect:
+        serializedVersion: 2
+        x: 976
+        y: 556
+        width: 128
+        height: 128
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b50baf744aa10b490800000000000000
+      internalID: -7732651267310571429
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: icon_house
+      rect:
+        serializedVersion: 2
+        x: 1128
+        y: 556
+        width: 128
+        height: 128
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: fcfbd94cdcde0cd10800000000000000
+      internalID: 2143974890651107279
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: icon_book
+      rect:
+        serializedVersion: 2
+        x: 24
+        y: 404
+        width: 128
+        height: 128
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 4932cda28a7ef5600800000000000000
+      internalID: 459340396474672020
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      CatUntangle_UI_SpriteSheet_0: -8611940397617765081
+      CatUntangle_UI_SpriteSheet_1: -3974588102274400775
+      CatUntangle_UI_SpriteSheet_10: 4181853295913607197
+      CatUntangle_UI_SpriteSheet_11: -556524207412251387
+      CatUntangle_UI_SpriteSheet_12: -3252870517944649140
+      CatUntangle_UI_SpriteSheet_13: -6236775543333910233
+      CatUntangle_UI_SpriteSheet_14: 2700313564802302631
+      CatUntangle_UI_SpriteSheet_15: -8613648622019501834
+      CatUntangle_UI_SpriteSheet_16: -2976905365650496178
+      CatUntangle_UI_SpriteSheet_17: -6297128672134427221
+      CatUntangle_UI_SpriteSheet_18: 6092740811245563296
+      CatUntangle_UI_SpriteSheet_19: -6154083023925664240
+      CatUntangle_UI_SpriteSheet_2: -171122304932379509
+      CatUntangle_UI_SpriteSheet_3: -4711050597798133177
+      CatUntangle_UI_SpriteSheet_4: -8137580852822230541
+      CatUntangle_UI_SpriteSheet_5: 3702424221166462606
+      CatUntangle_UI_SpriteSheet_6: -8038286308939483395
+      CatUntangle_UI_SpriteSheet_7: -6183943015166298872
+      CatUntangle_UI_SpriteSheet_8: -4663116696689549477
+      CatUntangle_UI_SpriteSheet_9: -6387695695292874433
+      badge_alert_red: 4430666381025978521
+      btn_circle_purple: -5613210306734217560
+      btn_gear_purple: 788815409864255346
+      btn_green_play: -8815602456369253614
+      btn_plus_green: -5701537875769179257
+      btn_yellow_tab: -6122342084117562089
+      icon_book: 459340396474672020
+      icon_coin_paw: 3670825066726640139
+      icon_gift: -4241670346897774707
+      icon_heart: 8084181144891495241
+      icon_house: 2143974890651107279
+      icon_noads: 3356099427628696306
+      icon_paw_green: 5836251059971700538
+      icon_play_triangle: 4031653949511120427
+      icon_shop: -2459231281210174493
+      icon_target: 5671965764122512287
+      icon_trophy: -7732651267310571429
+      nav_purple_bar: -4280916269920637530
+      pill_purple_bar: -1847917788447610238
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

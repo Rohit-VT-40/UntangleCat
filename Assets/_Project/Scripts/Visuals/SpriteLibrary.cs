@@ -1,0 +1,653 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace UntangleCat.Visuals
+{
+    /// <summary>
+    /// Generates anti-aliased procedural sprites and textures at runtime so the game
+    /// has crisp vector-like visuals with zero external asset setup required.
+    /// </summary>
+    public static class SpriteLibrary
+    {
+        private static Sprite _catBase;
+        private static Sprite _catOutlineRing;
+        private static Sprite _catFaceOverlay;
+        private static readonly Sprite[] _catMarkings = new Sprite[4];
+        private static Sprite _catEyesOpen;
+        private static Sprite _catEyesBlink;
+        private static Sprite _catEyesHappy;
+        private static Sprite _catEyesDizzy;
+        private static Sprite _softShadow;
+        private static Sprite _haloRing;
+        private static Sprite _roundedPanel;
+        private static Sprite _roundedOutline;
+        private static Sprite _starFilled;
+        private static Sprite _heartFilled;
+        private static Sprite _lockIcon;
+        private static Sprite _sparkle;
+        private static Texture2D _yarnTexture;
+        private static Sprite _dottedBgTile;
+        private static readonly List<Object> CreatedAssets = new List<Object>();
+
+        public static Sprite CatBase => _catBase != null ? _catBase : (_catBase = BuildCatBaseSprite());
+        public static Sprite CatOutlineRing => _catOutlineRing != null ? _catOutlineRing : (_catOutlineRing = BuildCatOutlineRingSprite());
+        public static Sprite CatFaceOverlay => _catFaceOverlay != null ? _catFaceOverlay : (_catFaceOverlay = BuildCatFaceOverlaySprite());
+
+        public static Sprite GetCatMarking(int patternIndex)
+        {
+            int idx = ((patternIndex % _catMarkings.Length) + _catMarkings.Length) % _catMarkings.Length;
+            return _catMarkings[idx] != null ? _catMarkings[idx] : (_catMarkings[idx] = BuildCatMarkingSprite(idx));
+        }
+
+        public static Sprite CatEyesOpen => _catEyesOpen != null ? _catEyesOpen : (_catEyesOpen = BuildCatEyesSprite(EyeStyle.Open));
+        public static Sprite CatEyesBlink => _catEyesBlink != null ? _catEyesBlink : (_catEyesBlink = BuildCatEyesSprite(EyeStyle.Blink));
+        public static Sprite CatEyesHappy => _catEyesHappy != null ? _catEyesHappy : (_catEyesHappy = BuildCatEyesSprite(EyeStyle.Happy));
+        public static Sprite CatEyesDizzy => _catEyesDizzy != null ? _catEyesDizzy : (_catEyesDizzy = BuildCatEyesSprite(EyeStyle.Dizzy));
+        public static Sprite SoftShadow => _softShadow != null ? _softShadow : (_softShadow = BuildSoftShadowSprite());
+        public static Sprite HaloRing => _haloRing != null ? _haloRing : (_haloRing = BuildHaloRingSprite());
+        public static Sprite RoundedPanel => _roundedPanel != null ? _roundedPanel : (_roundedPanel = BuildRoundedRectSprite(64, 18f, false));
+        public static Sprite RoundedOutline => _roundedOutline != null ? _roundedOutline : (_roundedOutline = BuildRoundedRectSprite(64, 18f, true));
+        public static Sprite StarFilled => _starFilled != null ? _starFilled : (_starFilled = BuildStarSprite());
+        public static Sprite HeartFilled => _heartFilled != null ? _heartFilled : (_heartFilled = BuildHeartSprite());
+        public static Sprite LockIcon => _lockIcon != null ? _lockIcon : (_lockIcon = BuildLockSprite());
+        public static Sprite Sparkle => _sparkle != null ? _sparkle : (_sparkle = BuildSparkleSprite());
+        public static Texture2D YarnTexture => _yarnTexture != null ? _yarnTexture : (_yarnTexture = BuildYarnWeaveTexture());
+        public static Sprite DottedBgTile => _dottedBgTile != null ? _dottedBgTile : (_dottedBgTile = BuildDottedBgTile());
+
+        private enum EyeStyle { Open, Blink, Happy, Dizzy }
+
+        private static Sprite CreateSprite(Texture2D tex, float ppu = 256f, Vector4? border = null)
+        {
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            tex.Apply();
+            CreatedAssets.Add(tex);
+
+            Sprite sprite = border.HasValue
+                ? Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), ppu, 0, SpriteMeshType.FullRect, border.Value)
+                : Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), ppu);
+            CreatedAssets.Add(sprite);
+            return sprite;
+        }
+
+        private static Sprite BuildCatBaseSprite()
+        {
+            const int size = 256;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var pixels = new Color[size * size];
+
+            for (int y = 0; y < size; y++)
+            {
+                float ny = (y + 0.5f) / size * 2f - 1f;
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x + 0.5f) / size * 2f - 1f;
+                    float sdf = CatHeadSdf(nx, ny);
+
+                    float aa = 0.025f;
+                    float fillAlpha = SmoothStep(-0.025f + aa, -0.025f - aa, sdf);
+                    pixels[y * size + x] = new Color(1f, 1f, 1f, fillAlpha);
+                }
+            }
+
+            tex.SetPixels(pixels);
+            return CreateSprite(tex, 256f);
+        }
+
+        private static Sprite BuildCatOutlineRingSprite()
+        {
+            const int size = 256;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var pixels = new Color[size * size];
+
+            for (int y = 0; y < size; y++)
+            {
+                float ny = (y + 0.5f) / size * 2f - 1f;
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x + 0.5f) / size * 2f - 1f;
+                    float sdf = CatHeadSdf(nx, ny);
+
+                    float aa = 0.022f;
+                    float outerAlpha = SmoothStep(0.022f + aa, 0.022f - aa, sdf);
+                    float innerCutout = SmoothStep(-0.052f - aa, -0.052f + aa, sdf);
+                    pixels[y * size + x] = new Color(1f, 1f, 1f, outerAlpha * innerCutout);
+                }
+            }
+
+            tex.SetPixels(pixels);
+            return CreateSprite(tex, 256f);
+        }
+
+        private static float CatHeadSdf(float x, float y)
+        {
+            // Slightly wider chubby cheeks
+            float head = EllipsoidSdf(new Vector2(x, y + 0.08f), new Vector2(0.68f, 0.58f));
+            // Left and right rounded cat ears
+            float leftEar = RoundedTriangleSdf(
+                new Vector2(x, y),
+                new Vector2(-0.56f, 0.18f),
+                new Vector2(-0.50f, 0.78f),
+                new Vector2(-0.08f, 0.44f),
+                0.08f);
+            float rightEar = RoundedTriangleSdf(
+                new Vector2(x, y),
+                new Vector2(0.56f, 0.18f),
+                new Vector2(0.50f, 0.78f),
+                new Vector2(0.08f, 0.44f),
+                0.08f);
+
+            return SmoothMin(head, Mathf.Min(leftEar, rightEar), 0.06f);
+        }
+
+        private static Sprite BuildCatFaceOverlaySprite()
+        {
+            const int size = 256;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var pixels = new Color[size * size];
+
+            Color innerEarCol = new Color(1.0f, 0.68f, 0.76f, 0.92f);
+            Color blushCol = new Color(1.0f, 0.52f, 0.62f, 0.55f);
+            Color inkCol = new Color(0.24f, 0.16f, 0.14f, 1f);
+            Color noseCol = new Color(0.96f, 0.46f, 0.58f, 1f);
+
+            for (int y = 0; y < size; y++)
+            {
+                float ny = (y + 0.5f) / size * 2f - 1f;
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x + 0.5f) / size * 2f - 1f;
+                    Color outCol = Color.clear;
+
+                    // Inner ears
+                    float dLeftEar = RoundedTriangleSdf(new Vector2(nx, ny), new Vector2(-0.48f, 0.30f), new Vector2(-0.46f, 0.66f), new Vector2(-0.18f, 0.45f), 0.04f);
+                    float dRightEar = RoundedTriangleSdf(new Vector2(nx, ny), new Vector2(0.48f, 0.30f), new Vector2(0.46f, 0.66f), new Vector2(0.18f, 0.45f), 0.04f);
+                    float earAlpha = SmoothStep(0.015f, -0.015f, Mathf.Min(dLeftEar, dRightEar));
+                    outCol = AlphaOver(outCol, new Color(innerEarCol.r, innerEarCol.g, innerEarCol.b, innerEarCol.a * earAlpha));
+
+                    // Rosy cheeks
+                    float dBlushL = EllipsoidSdf(new Vector2(nx + 0.34f, ny + 0.16f), new Vector2(0.12f, 0.07f));
+                    float dBlushR = EllipsoidSdf(new Vector2(nx - 0.34f, ny + 0.16f), new Vector2(0.12f, 0.07f));
+                    float blushA = SmoothStep(0.04f, -0.02f, Mathf.Min(dBlushL, dBlushR));
+                    outCol = AlphaOver(outCol, new Color(blushCol.r, blushCol.g, blushCol.b, blushCol.a * blushA));
+
+                    // Cute small pink nose
+                    float dNose = RoundedTriangleSdf(new Vector2(nx, ny), new Vector2(-0.06f, -0.10f), new Vector2(0.06f, -0.10f), new Vector2(0.0f, -0.17f), 0.02f);
+                    float noseA = SmoothStep(0.015f, -0.015f, dNose);
+                    outCol = AlphaOver(outCol, new Color(noseCol.r, noseCol.g, noseCol.b, noseA));
+
+                    // Cute ":3" mouth arcs
+                    float dMouthL = ArcDistance(new Vector2(nx, ny), new Vector2(-0.06f, -0.18f), 0.065f, Mathf.PI * 1.05f, Mathf.PI * 1.95f) - 0.018f;
+                    float dMouthR = ArcDistance(new Vector2(nx, ny), new Vector2(0.06f, -0.18f), 0.065f, Mathf.PI * 1.05f, Mathf.PI * 1.95f) - 0.018f;
+                    float mouthA = SmoothStep(0.012f, -0.012f, Mathf.Min(dMouthL, dMouthR));
+                    outCol = AlphaOver(outCol, new Color(inkCol.r, inkCol.g, inkCol.b, mouthA));
+
+                    // Whiskers (2 per side)
+                    float w1 = SegmentDist(new Vector2(nx, ny), new Vector2(-0.42f, -0.09f), new Vector2(-0.74f, -0.04f)) - 0.014f;
+                    float w2 = SegmentDist(new Vector2(nx, ny), new Vector2(-0.42f, -0.19f), new Vector2(-0.74f, -0.23f)) - 0.014f;
+                    float w3 = SegmentDist(new Vector2(nx, ny), new Vector2(0.42f, -0.09f), new Vector2(0.74f, -0.04f)) - 0.014f;
+                    float w4 = SegmentDist(new Vector2(nx, ny), new Vector2(0.42f, -0.19f), new Vector2(0.74f, -0.23f)) - 0.014f;
+                    float whiskA = SmoothStep(0.012f, -0.012f, Mathf.Min(Mathf.Min(w1, w2), Mathf.Min(w3, w4)));
+                    outCol = AlphaOver(outCol, new Color(inkCol.r, inkCol.g, inkCol.b, whiskA * 0.85f));
+
+                    pixels[y * size + x] = outCol;
+                }
+            }
+
+            tex.SetPixels(pixels);
+            return CreateSprite(tex, 256f);
+        }
+
+        private static Sprite BuildCatEyesSprite(EyeStyle style)
+        {
+            const int size = 256;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var pixels = new Color[size * size];
+
+            Color inkCol = new Color(0.20f, 0.13f, 0.12f, 1f);
+
+            for (int y = 0; y < size; y++)
+            {
+                float ny = (y + 0.5f) / size * 2f - 1f;
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x + 0.5f) / size * 2f - 1f;
+                    Color outCol = Color.clear;
+
+                    if (style == EyeStyle.Open)
+                    {
+                        float dL = Vector2.Distance(new Vector2(nx, ny), new Vector2(-0.24f, -0.02f)) - 0.095f;
+                        float dR = Vector2.Distance(new Vector2(nx, ny), new Vector2(0.24f, -0.02f)) - 0.095f;
+                        float eyeA = SmoothStep(0.015f, -0.015f, Mathf.Min(dL, dR));
+                        outCol = new Color(inkCol.r, inkCol.g, inkCol.b, eyeA);
+
+                        // Cute white catchlights
+                        float gL = Vector2.Distance(new Vector2(nx, ny), new Vector2(-0.265f, 0.02f)) - 0.032f;
+                        float gR = Vector2.Distance(new Vector2(nx, ny), new Vector2(0.215f, 0.02f)) - 0.032f;
+                        float gA = SmoothStep(0.012f, -0.012f, Mathf.Min(gL, gR));
+                        outCol = AlphaOver(outCol, new Color(1f, 1f, 1f, gA));
+                    }
+                    else if (style == EyeStyle.Blink)
+                    {
+                        float dL = SegmentDist(new Vector2(nx, ny), new Vector2(-0.32f, -0.03f), new Vector2(-0.16f, -0.03f)) - 0.022f;
+                        float dR = SegmentDist(new Vector2(nx, ny), new Vector2(0.16f, -0.03f), new Vector2(0.32f, -0.03f)) - 0.022f;
+                        float a = SmoothStep(0.012f, -0.012f, Mathf.Min(dL, dR));
+                        outCol = new Color(inkCol.r, inkCol.g, inkCol.b, a);
+                    }
+                    else if (style == EyeStyle.Happy)
+                    {
+                        float dL = ArcDistance(new Vector2(nx, ny), new Vector2(-0.24f, -0.06f), 0.09f, 0.25f, Mathf.PI - 0.25f) - 0.024f;
+                        float dR = ArcDistance(new Vector2(nx, ny), new Vector2(0.24f, -0.06f), 0.09f, 0.25f, Mathf.PI - 0.25f) - 0.024f;
+                        float a = SmoothStep(0.012f, -0.012f, Mathf.Min(dL, dR));
+                        outCol = new Color(inkCol.r, inkCol.g, inkCol.b, a);
+                    }
+                    else // Dizzy > <
+                    {
+                        float l1 = SegmentDist(new Vector2(nx, ny), new Vector2(-0.31f, 0.05f), new Vector2(-0.17f, -0.02f)) - 0.022f;
+                        float l2 = SegmentDist(new Vector2(nx, ny), new Vector2(-0.31f, -0.09f), new Vector2(-0.17f, -0.02f)) - 0.022f;
+                        float r1 = SegmentDist(new Vector2(nx, ny), new Vector2(0.31f, 0.05f), new Vector2(0.17f, -0.02f)) - 0.022f;
+                        float r2 = SegmentDist(new Vector2(nx, ny), new Vector2(0.31f, -0.09f), new Vector2(0.17f, -0.02f)) - 0.022f;
+                        float a = SmoothStep(0.012f, -0.012f, Mathf.Min(Mathf.Min(l1, l2), Mathf.Min(r1, r2)));
+                        outCol = new Color(inkCol.r, inkCol.g, inkCol.b, a);
+                    }
+
+                    pixels[y * size + x] = outCol;
+                }
+            }
+
+            tex.SetPixels(pixels);
+            return CreateSprite(tex, 256f);
+        }
+
+        private static Sprite BuildSoftShadowSprite()
+        {
+            const int size = 128;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var pixels = new Color[size * size];
+
+            for (int y = 0; y < size; y++)
+            {
+                float ny = (y + 0.5f) / size * 2f - 1f;
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x + 0.5f) / size * 2f - 1f;
+                    float dist = Mathf.Sqrt(nx * nx + ny * ny);
+                    float a = SmoothStep(0.95f, 0.15f, dist);
+                    pixels[y * size + x] = new Color(1f, 1f, 1f, a * a);
+                }
+            }
+
+            tex.SetPixels(pixels);
+            return CreateSprite(tex, 128f);
+        }
+
+        private static Sprite BuildHaloRingSprite()
+        {
+            const int size = 192;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var pixels = new Color[size * size];
+
+            for (int y = 0; y < size; y++)
+            {
+                float ny = (y + 0.5f) / size * 2f - 1f;
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x + 0.5f) / size * 2f - 1f;
+                    float r = Mathf.Sqrt(nx * nx + ny * ny);
+                    float d = Mathf.Abs(r - 0.80f) - 0.07f;
+                    float a = SmoothStep(0.03f, -0.02f, d);
+                    pixels[y * size + x] = new Color(1f, 1f, 1f, a);
+                }
+            }
+
+            tex.SetPixels(pixels);
+            return CreateSprite(tex, 192f);
+        }
+
+        private static Sprite BuildRoundedRectSprite(int size, float radiusPx, bool outlineOnly)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var pixels = new Color[size * size];
+            float half = size * 0.5f;
+            float r = Mathf.Clamp(radiusPx, 2f, half - 2f);
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float px = (x + 0.5f) - half;
+                    float py = (y + 0.5f) - half;
+                    Vector2 q = new Vector2(Mathf.Abs(px), Mathf.Abs(py)) - new Vector2(half - r - 1f, half - r - 1f);
+                    float d = Mathf.Sqrt(Mathf.Max(q.x, 0f) * Mathf.Max(q.x, 0f) + Mathf.Max(q.y, 0f) * Mathf.Max(q.y, 0f))
+                              + Mathf.Min(Mathf.Max(q.x, q.y), 0f) - r;
+
+                    float a = outlineOnly
+                        ? SmoothStep(1.2f, -0.5f, Mathf.Abs(d + 1.5f) - 1.5f)
+                        : SmoothStep(1.0f, -0.8f, d);
+
+                    pixels[y * size + x] = new Color(1f, 1f, 1f, a);
+                }
+            }
+
+            tex.SetPixels(pixels);
+            float b = r + 2f;
+            return CreateSprite(tex, 100f, new Vector4(b, b, b, b));
+        }
+
+        private static Sprite BuildStarSprite()
+        {
+            const int size = 128;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var pixels = new Color[size * size];
+
+            for (int y = 0; y < size; y++)
+            {
+                float ny = (y + 0.5f) / size * 2f - 1f;
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x + 0.5f) / size * 2f - 1f;
+                    float d = Star5Sdf(new Vector2(nx, ny), 0.78f, 0.44f);
+                    float a = SmoothStep(0.03f, -0.03f, d);
+                    pixels[y * size + x] = new Color(1f, 1f, 1f, a);
+                }
+            }
+
+            tex.SetPixels(pixels);
+            return CreateSprite(tex, 128f);
+        }
+
+        private static Sprite BuildHeartSprite()
+        {
+            const int size = 128;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var pixels = new Color[size * size];
+
+            for (int y = 0; y < size; y++)
+            {
+                float ny = (y + 0.5f) / size * 2f - 1f;
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x + 0.5f) / size * 2f - 1f;
+                    // Implicit heart curve scaled cleanly
+                    float hx = nx * 1.18f;
+                    float hy = ny * 1.18f + 0.14f;
+                    float term = hx * hx + hy * hy - 0.58f;
+                    float val = term * term * term - hx * hx * hy * hy * hy * 1.25f;
+                    float a = SmoothStep(0.04f, -0.02f, val);
+                    pixels[y * size + x] = new Color(1f, 1f, 1f, a);
+                }
+            }
+
+            tex.SetPixels(pixels);
+            return CreateSprite(tex, 128f);
+        }
+
+        private static Sprite BuildLockSprite()
+        {
+            const int size = 96;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var pixels = new Color[size * size];
+
+            for (int y = 0; y < size; y++)
+            {
+                float ny = (y + 0.5f) / size * 2f - 1f;
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x + 0.5f) / size * 2f - 1f;
+                    // Body rounded box
+                    Vector2 qb = new Vector2(Mathf.Abs(nx), Mathf.Abs(ny + 0.24f)) - new Vector2(0.42f, 0.32f);
+                    float body = Mathf.Sqrt(Mathf.Max(qb.x, 0f) * Mathf.Max(qb.x, 0f) + Mathf.Max(qb.y, 0f) * Mathf.Max(qb.y, 0f))
+                                 + Mathf.Min(Mathf.Max(qb.x, qb.y), 0f) - 0.10f;
+                    // Shackle arc
+                    float shackle = ArcDistance(new Vector2(nx, ny), new Vector2(0f, 0.18f), 0.30f, 0f, Mathf.PI) - 0.08f;
+                    float legL = SegmentDist(new Vector2(nx, ny), new Vector2(-0.30f, 0.18f), new Vector2(-0.30f, 0.02f)) - 0.08f;
+                    float legR = SegmentDist(new Vector2(nx, ny), new Vector2(0.30f, 0.18f), new Vector2(0.30f, 0.02f)) - 0.08f;
+
+                    float d = Mathf.Min(body, Mathf.Min(shackle, Mathf.Min(legL, legR)));
+                    float a = SmoothStep(0.03f, -0.03f, d);
+                    pixels[y * size + x] = new Color(1f, 1f, 1f, a);
+                }
+            }
+
+            tex.SetPixels(pixels);
+            return CreateSprite(tex, 96f);
+        }
+
+        private static Sprite BuildSparkleSprite()
+        {
+            const int size = 64;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var pixels = new Color[size * size];
+
+            for (int y = 0; y < size; y++)
+            {
+                float ny = (y + 0.5f) / size * 2f - 1f;
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x + 0.5f) / size * 2f - 1f;
+                    float d = Mathf.Sqrt(Mathf.Abs(nx)) * 0.6f + Mathf.Sqrt(Mathf.Abs(ny)) * 0.6f - 0.55f;
+                    float a = SmoothStep(0.06f, -0.08f, d);
+                    pixels[y * size + x] = new Color(1f, 1f, 1f, a);
+                }
+            }
+
+            tex.SetPixels(pixels);
+            return CreateSprite(tex, 64f);
+        }
+
+        private static Texture2D BuildYarnWeaveTexture()
+        {
+            const int w = 256;
+            const int h = 128;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Repeat;
+            tex.filterMode = FilterMode.Bilinear;
+            tex.anisoLevel = 8;
+            var pixels = new Color[w * h];
+
+            for (int y = 0; y < h; y++)
+            {
+                float v = (y + 0.5f) / h; // across thickness (0 = bottom, 1 = top)
+                float edgeAlpha = SmoothStep(0.00f, 0.03f, v) * SmoothStep(1.00f, 0.97f, v);
+
+                // Clean silky highlight + subtle center stitch dashes (crisp vector-cozy feel)
+                float sheen = Mathf.Exp(-Mathf.Pow((v - 0.68f) * 5.0f, 2f)) * 0.14f;
+                float underShade = Mathf.Exp(-Mathf.Pow((v - 0.14f) * 4.5f, 2f)) * 0.07f;
+                float centerBand = SmoothStep(0.09f, 0.04f, Mathf.Abs(v - 0.5f));
+
+                for (int x = 0; x < w; x++)
+                {
+                    float u = (x + 0.5f) / w; // along yarn length
+                    // Clean crisp center dashed stitch (2 dashes per tile)
+                    float dashCycle = Mathf.Repeat(u * 2f, 1f);
+                    float dashMask = SmoothStep(0.14f, 0.22f, dashCycle) * SmoothStep(0.86f, 0.78f, dashCycle);
+                    float stitch = centerBand * dashMask * 0.15f;
+
+                    float shade = Mathf.Clamp(1.0f + sheen - underShade - stitch, 0.78f, 1.16f);
+                    pixels[y * w + x] = new Color(shade, shade, shade, edgeAlpha);
+                }
+            }
+
+            tex.SetPixels(pixels);
+            tex.Apply();
+            CreatedAssets.Add(tex);
+            return tex;
+        }
+
+        private static Sprite BuildDottedBgTile()
+        {
+            const int size = 128;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Repeat;
+            tex.filterMode = FilterMode.Bilinear;
+            tex.anisoLevel = 4;
+            var pixels = new Color[size * size];
+
+            Color paper = new Color(1.0f, 0.984f, 0.953f, 1f); // #FFFBF3
+            Color dot = new Color(0.865f, 0.785f, 0.705f, 1f);   // crisp warm board dot
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x + 0.5f) - size * 0.5f;
+                    float dy = (y + 0.5f) - size * 0.5f;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    float a = SmoothStep(6.4f, 4.4f, dist);
+                    pixels[y * size + x] = Color.Lerp(paper, dot, a);
+                }
+            }
+
+            tex.SetPixels(pixels);
+            tex.Apply();
+            CreatedAssets.Add(tex);
+            Sprite s = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 160f);
+            CreatedAssets.Add(s);
+            return s;
+        }
+
+        private static float EllipsoidSdf(Vector2 p, Vector2 r)
+        {
+            float k0 = new Vector2(p.x / r.x, p.y / r.y).magnitude;
+            float k1 = new Vector2(p.x / (r.x * r.x), p.y / (r.y * r.y)).magnitude;
+            return k1 > 1e-6f ? k0 * (k0 - 1f) / k1 : -Mathf.Min(r.x, r.y);
+        }
+
+        private static float RoundedTriangleSdf(Vector2 p, Vector2 a, Vector2 b, Vector2 c, float r)
+        {
+            Vector2 e0 = b - a, e1 = c - b, e2 = a - c;
+            Vector2 v0 = p - a, v1 = p - b, v2 = p - c;
+            Vector2 pq0 = v0 - e0 * Mathf.Clamp01(Vector2.Dot(v0, e0) / Vector2.Dot(e0, e0));
+            Vector2 pq1 = v1 - e1 * Mathf.Clamp01(Vector2.Dot(v1, e1) / Vector2.Dot(e1, e1));
+            Vector2 pq2 = v2 - e2 * Mathf.Clamp01(Vector2.Dot(v2, e2) / Vector2.Dot(e2, e2));
+            float s = Mathf.Sign(e0.x * e2.y - e0.y * e2.x);
+            Vector2 d = Vector2.Min(
+                Vector2.Min(
+                    new Vector2(Vector2.Dot(pq0, pq0), s * (v0.x * e0.y - v0.y * e0.x)),
+                    new Vector2(Vector2.Dot(pq1, pq1), s * (v1.x * e1.y - v1.y * e1.x))),
+                new Vector2(Vector2.Dot(pq2, pq2), s * (v2.x * e2.y - v2.y * e2.x)));
+            return -Mathf.Sqrt(d.x) * Mathf.Sign(d.y) - r;
+        }
+
+        private static float Star5Sdf(Vector2 p, float outerR, float innerRatio)
+        {
+            // Polar 5-point star distance approximation (smooth, symmetric)
+            float angle = Mathf.Atan2(p.y, p.x) - Mathf.PI * 0.5f;
+            float sector = (Mathf.PI * 2f) / 5f;
+            float a = Mathf.Repeat(angle, sector) - sector * 0.5f;
+            float r = p.magnitude;
+            Vector2 q = new Vector2(Mathf.Abs(Mathf.Sin(a)), Mathf.Cos(a)) * r;
+
+            Vector2 tip = new Vector2(0f, outerR);
+            Vector2 valley = new Vector2(Mathf.Sin(sector * 0.5f), Mathf.Cos(sector * 0.5f)) * (outerR * innerRatio);
+            return -SignedDistToLine(q, tip, valley) - 0.04f;
+        }
+
+        private static float SignedDistToLine(Vector2 p, Vector2 a, Vector2 b)
+        {
+            Vector2 pa = p - a;
+            Vector2 ba = b - a;
+            float h = Mathf.Clamp01(Vector2.Dot(pa, ba) / Vector2.Dot(ba, ba));
+            float dist = (pa - ba * h).magnitude;
+            float side = Mathf.Sign(pa.x * ba.y - pa.y * ba.x);
+            return dist * side;
+        }
+
+        private static float SegmentDist(Vector2 p, Vector2 a, Vector2 b)
+        {
+            Vector2 pa = p - a;
+            Vector2 ba = b - a;
+            float h = Mathf.Clamp01(Vector2.Dot(pa, ba) / Vector2.Dot(ba, ba));
+            return (pa - ba * h).magnitude;
+        }
+
+        private static float ArcDistance(Vector2 p, Vector2 center, float radius, float minAngle, float maxAngle)
+        {
+            Vector2 d = p - center;
+            float ang = Mathf.Atan2(d.y, d.x);
+            if (ang < 0f) ang += Mathf.PI * 2f;
+            float clamped = Mathf.Clamp(ang, minAngle, maxAngle);
+            Vector2 closest = center + new Vector2(Mathf.Cos(clamped), Mathf.Sin(clamped)) * radius;
+            return Vector2.Distance(p, closest);
+        }
+
+        private static Sprite BuildCatMarkingSprite(int patternIdx)
+        {
+            const int size = 256;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var pixels = new Color[size * size];
+
+            for (int y = 0; y < size; y++)
+            {
+                float ny = (y + 0.5f) / size * 2f - 1f;
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x + 0.5f) / size * 2f - 1f;
+                    float insideMask = SmoothStep(-0.032f, -0.058f, CatHeadSdf(nx, ny));
+                    if (insideMask <= 0.001f)
+                    {
+                        pixels[y * size + x] = Color.clear;
+                        continue;
+                    }
+
+                    float alpha = 0f;
+                    if (patternIdx == 0)
+                    {
+                        // Signature calico left ear + curved forehead patch
+                        float patch = EllipsoidSdf(new Vector2(nx + 0.36f, ny - 0.34f), new Vector2(0.42f, 0.45f));
+                        alpha = SmoothStep(0.025f, -0.025f, patch) * 0.92f;
+                    }
+                    else if (patternIdx == 1)
+                    {
+                        // Signature calico right ear + curved forehead patch
+                        float patch = EllipsoidSdf(new Vector2(nx - 0.36f, ny - 0.34f), new Vector2(0.42f, 0.45f));
+                        alpha = SmoothStep(0.025f, -0.025f, patch) * 0.92f;
+                    }
+                    else if (patternIdx == 2)
+                    {
+                        // Dual ear cap + tabby forehead stripes
+                        float leftCap = EllipsoidSdf(new Vector2(nx + 0.38f, ny - 0.46f), new Vector2(0.32f, 0.36f));
+                        float rightCap = EllipsoidSdf(new Vector2(nx - 0.38f, ny - 0.46f), new Vector2(0.32f, 0.36f));
+                        float s1 = SegmentDist(new Vector2(nx, ny), new Vector2(0f, 0.46f), new Vector2(0f, 0.25f)) - 0.034f;
+                        float s2 = SegmentDist(new Vector2(nx, ny), new Vector2(-0.13f, 0.43f), new Vector2(-0.11f, 0.26f)) - 0.026f;
+                        float s3 = SegmentDist(new Vector2(nx, ny), new Vector2(0.13f, 0.43f), new Vector2(0.11f, 0.26f)) - 0.026f;
+                        float d = Mathf.Min(Mathf.Min(leftCap, rightCap), Mathf.Min(s1, Mathf.Min(s2, s3)));
+                        alpha = SmoothStep(0.022f, -0.022f, d) * 0.90f;
+                    }
+                    else
+                    {
+                        // Left calico patch + cute lower-right cheek spot
+                        float patch = EllipsoidSdf(new Vector2(nx + 0.38f, ny - 0.36f), new Vector2(0.39f, 0.43f));
+                        float cheekSpot = EllipsoidSdf(new Vector2(nx - 0.44f, ny + 0.22f), new Vector2(0.20f, 0.16f));
+                        alpha = SmoothStep(0.025f, -0.025f, Mathf.Min(patch, cheekSpot)) * 0.92f;
+                    }
+
+                    pixels[y * size + x] = new Color(1f, 1f, 1f, alpha * insideMask);
+                }
+            }
+
+            tex.SetPixels(pixels);
+            return CreateSprite(tex, 256f);
+        }
+
+        private static float SmoothMin(float a, float b, float k)
+        {
+            float h = Mathf.Clamp01(0.5f + 0.5f * (b - a) / k);
+            return Mathf.Lerp(b, a, h) - k * h * (1f - h);
+        }
+
+        private static float SmoothStep(float edge0, float edge1, float x)
+        {
+            float t = Mathf.Clamp01((x - edge0) / (edge1 - edge0));
+            return t * t * (3f - 2f * t);
+        }
+
+        private static Color AlphaOver(Color dst, Color src)
+        {
+            float outA = src.a + dst.a * (1f - src.a);
+            if (outA < 1e-5f) return Color.clear;
+            Color rgb = (src * src.a + dst * dst.a * (1f - src.a)) / outA;
+            return new Color(rgb.r, rgb.g, rgb.b, outA);
+        }
+    }
+}
