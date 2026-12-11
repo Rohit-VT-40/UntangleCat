@@ -21,9 +21,11 @@ namespace UntangleCat.Core
         public const float GridStep = 0.80f;
         private const float TapHitRadius = 0.48f;
         private const float SlideDuration = 0.46f;
-        private const float MinZoom = 1.0f;
+        private const float DefaultZoom = 1.0f;
         private const float MaxZoom = 2.4f;
         private const float DoubleTapZoom = 1.85f;
+        private const float ReferenceHalfWidth = 3.55f;
+        private const float ReferenceHalfHeight = 4.60f;
         private const float DoubleTapMaxDelay = 0.32f;
         private const float DoubleTapMaxDistPx = 56f;
         private const float DragThresholdPx = 14f;
@@ -53,9 +55,10 @@ namespace UntangleCat.Core
         private int _activeAnimations;
         private Coroutine _boardShakeCoroutine;
 
-        private float _baseOrthoSize = 4.2f;
+        private float _baseOrthoSize = 4.6f;
         private Vector2 _baseCamCenter;
         private Bounds _boardBounds;
+        private float _minZoom = 0.65f;
         private float _zoomMultiplier = 1f;
         private float _zoomTarget = 1f;
         private Vector2 _panOffset;
@@ -88,8 +91,8 @@ namespace UntangleCat.Core
 
         public void ResetZoom()
         {
-            _zoomTarget = MinZoom;
-            _panTarget = Vector2.zero;
+            _zoomTarget = DefaultZoom;
+            _panTarget = ClampPan(Vector2.zero, DefaultZoom);
         }
 
         public void Initialize(Camera mainCam)
@@ -126,8 +129,8 @@ namespace UntangleCat.Core
             }
             _activeAnimations = 0;
             _inputLocked = false;
-            _zoomMultiplier = MinZoom;
-            _zoomTarget = MinZoom;
+            _zoomMultiplier = DefaultZoom;
+            _zoomTarget = DefaultZoom;
             _panOffset = Vector2.zero;
             _panTarget = Vector2.zero;
             _shakeOffset = Vector2.zero;
@@ -294,7 +297,7 @@ namespace UntangleCat.Core
             }
             else if (Pointer.current.press.isPressed && _pointerDownValid)
             {
-                if (_zoomMultiplier > 1.03f || _zoomTarget > 1.03f)
+                if (CanPanAtZoom(_zoomMultiplier) || CanPanAtZoom(_zoomTarget))
                 {
                     if (!_isPanDragging && Vector2.Distance(screenPos, _pointerDownScreenPos) > DragThresholdPx)
                     {
@@ -349,8 +352,7 @@ namespace UntangleCat.Core
                     if (_wasPinching && _lastPinchDist > 4f && dist > 4f)
                     {
                         float ratio = dist / _lastPinchDist;
-                        float nextZoom = Mathf.Clamp(_zoomTarget * ratio, MinZoom, MaxZoom);
-                        if (nextZoom <= 1.02f) nextZoom = MinZoom;
+                        float nextZoom = Mathf.Clamp(_zoomTarget * ratio, _minZoom, MaxZoom);
                         SetZoomAnchoredAtScreenPoint(nextZoom, _lastPinchMidScreenPos, midScreen);
                     }
                     _lastPinchDist = dist;
@@ -372,8 +374,7 @@ namespace UntangleCat.Core
                     Vector2 mousePos = Mouse.current.position.ReadValue();
                     if (!IsPointerOverUI(mousePos))
                     {
-                        float nextZoom = Mathf.Clamp(_zoomTarget + Mathf.Sign(scrollY) * 0.25f, MinZoom, MaxZoom);
-                        if (nextZoom <= 1.02f) nextZoom = MinZoom;
+                        float nextZoom = Mathf.Clamp(_zoomTarget + Mathf.Sign(scrollY) * 0.22f, _minZoom, MaxZoom);
                         SetZoomAnchoredAtScreenPoint(nextZoom, mousePos, mousePos);
                     }
                 }
@@ -382,17 +383,12 @@ namespace UntangleCat.Core
 
         private void SetZoomAnchoredAtScreenPoint(float nextZoom, Vector2 prevScreenAnchor, Vector2 currScreenAnchor)
         {
-            if (nextZoom <= 1.02f)
-            {
-                _zoomTarget = MinZoom;
-                _panTarget = Vector2.zero;
-                return;
-            }
+            nextZoom = Mathf.Clamp(nextZoom, _minZoom, MaxZoom);
 
             Vector2 pivot = _boardBounds.center;
             Vector2 prevW = ScreenToWorld2D(prevScreenAnchor);
             Vector2 currW = ScreenToWorld2D(currScreenAnchor);
-            float z0 = Mathf.Max(MinZoom, _zoomTarget);
+            float z0 = Mathf.Max(0.35f, _zoomTarget);
             Vector2 rel = (prevW - pivot - _panTarget) / z0;
             Vector2 nextPan = currW - pivot - nextZoom * rel;
 
@@ -416,19 +412,10 @@ namespace UntangleCat.Core
                 _zoomMultiplier = _zoomTarget;
             }
 
-            if (_zoomTarget <= 1.02f)
-            {
-                _panTarget = Vector2.zero;
-                _panOffset = Vector2.Lerp(_panOffset, Vector2.zero, t);
-                if (_panOffset.sqrMagnitude < 0.0001f) _panOffset = Vector2.zero;
-            }
-            else
-            {
-                _panTarget = ClampPan(_panTarget, _zoomTarget);
-                _panOffset = Vector2.Lerp(_panOffset, _panTarget, t);
-                if ((_panOffset - _panTarget).sqrMagnitude < 0.000004f) _panOffset = _panTarget;
-                _panOffset = ClampPan(_panOffset, _zoomMultiplier);
-            }
+            _panTarget = ClampPan(_panTarget, _zoomTarget);
+            _panOffset = Vector2.Lerp(_panOffset, _panTarget, t);
+            if ((_panOffset - _panTarget).sqrMagnitude < 0.000004f) _panOffset = _panTarget;
+            _panOffset = ClampPan(_panOffset, _zoomMultiplier);
 
             if (!Mathf.Approximately(prevZoom, _zoomMultiplier) || (_panOffset - prevPan).sqrMagnitude > 0.000001f)
             {
@@ -436,13 +423,32 @@ namespace UntangleCat.Core
             }
         }
 
+        private void ComputeMaxPan(float zoom, out float maxPanX, out float maxPanY)
+        {
+            float aspect = _mainCam != null ? Mathf.Max(0.45f, _mainCam.aspect) : 0.5625f;
+            float camHalfH = _baseOrthoSize;
+            float camHalfW = camHalfH * aspect;
+
+            float z = Mathf.Max(0.35f, zoom);
+            float carpetHalfW = Mathf.Max(2.40f, _boardBounds.extents.x + 0.85f) * z;
+            float carpetHalfH = Mathf.Max(1.78f, _boardBounds.extents.y + 0.85f) * z;
+
+            float overflowX = Mathf.Max(0f, carpetHalfW - camHalfW + 0.40f);
+            float overflowY = Mathf.Max(0f, carpetHalfH - camHalfH + 0.65f);
+
+            maxPanX = overflowX > 0.02f ? overflowX : (z > 1.02f ? _boardBounds.extents.x * (z - 1f) + 0.45f : 0f);
+            maxPanY = overflowY > 0.02f ? overflowY : (z > 1.02f ? _boardBounds.extents.y * (z - 1f) + 0.65f : 0f);
+        }
+
+        private bool CanPanAtZoom(float zoom)
+        {
+            ComputeMaxPan(zoom, out float maxPanX, out float maxPanY);
+            return maxPanX > 0.02f || maxPanY > 0.02f;
+        }
+
         private Vector2 ClampPan(Vector2 pan, float zoom)
         {
-            if (zoom <= 1.01f) return Vector2.zero;
-
-            float zDelta = zoom - 1f;
-            float maxPanX = Mathf.Max(0.45f, _boardBounds.extents.x * zDelta + 0.55f);
-            float maxPanY = Mathf.Max(0.55f, _boardBounds.extents.y * zDelta + 0.85f);
+            ComputeMaxPan(zoom, out float maxPanX, out float maxPanY);
             pan.x = Mathf.Clamp(pan.x, -maxPanX, maxPanX);
             pan.y = Mathf.Clamp(pan.y, -maxPanY, maxPanY);
             return pan;
@@ -450,7 +456,7 @@ namespace UntangleCat.Core
 
         private void ApplyBoardZoomTransform()
         {
-            float z = Mathf.Max(MinZoom, _zoomMultiplier);
+            float z = Mathf.Max(_minZoom, _zoomMultiplier);
             Vector2 pivot = _boardBounds.center;
 
             if (_boardRoot != null)
@@ -524,7 +530,7 @@ namespace UntangleCat.Core
                     Vector2.Distance(screenPos, _lastEmptyTapScreenPos) <= DoubleTapMaxDistPx)
                 {
                     _lastEmptyTapTime = -10f;
-                    float targetZoom = _zoomTarget > 1.06f ? MinZoom : DoubleTapZoom;
+                    float targetZoom = (_zoomTarget > 1.06f || _zoomTarget < 0.94f) ? DefaultZoom : DoubleTapZoom;
                     SetZoomAnchoredAtScreenPoint(targetZoom, screenPos, screenPos);
                 }
                 else
@@ -861,10 +867,13 @@ namespace UntangleCat.Core
 
             float aspect = Mathf.Max(0.45f, _mainCam.aspect);
             _lastCamAspect = _mainCam.aspect;
-            float sizeByWidth = halfW / aspect;
-            float ortho = Mathf.Max(4.2f, Mathf.Max(halfH, sizeByWidth));
 
-            _baseOrthoSize = ortho;
+            // Keep cat/yarn size strictly constant across every level; oversized carpets extend beyond phone edges
+            float constantOrtho = Mathf.Max(ReferenceHalfHeight, ReferenceHalfWidth / aspect);
+            float fullFitOrtho = Mathf.Max(constantOrtho, Mathf.Max(halfH, halfW / aspect));
+
+            _baseOrthoSize = constantOrtho;
+            _minZoom = Mathf.Clamp(constantOrtho / fullFitOrtho, 0.45f, 0.85f);
             // Shift camera slightly down in world space so board appears cleanly centered between top HUD and bottom bar
             _baseCamCenter = new Vector2(bounds.center.x, bounds.center.y - 0.12f);
 

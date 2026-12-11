@@ -603,11 +603,11 @@ namespace UntangleCat.UI
             bar.anchorMax = new Vector2(0.5f, 0f);
             bar.pivot = new Vector2(0.5f, 0f);
             bar.anchoredPosition = new Vector2(0f, 24f);
-            bar.sizeDelta = new Vector2(454f, 58f);
+            bar.sizeDelta = new Vector2(490f, 58f);
 
             var layout = bar.gameObject.AddComponent<HorizontalLayoutGroup>();
             layout.childAlignment = TextAnchor.MiddleCenter;
-            layout.spacing = 16f;
+            layout.spacing = 30f;
             layout.childControlWidth = false;
             layout.childControlHeight = false;
 

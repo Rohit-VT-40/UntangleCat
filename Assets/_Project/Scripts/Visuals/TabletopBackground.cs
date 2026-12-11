@@ -86,7 +86,7 @@ namespace UntangleCat.Visuals
         /// </summary>
         public void SetBoardZoomAndPan(Vector2 pivot, float zoom, Vector2 panOffset)
         {
-            _currentZoom = Mathf.Max(1f, zoom);
+            _currentZoom = Mathf.Max(0.35f, zoom);
 
             if (_matTransform != null)
             {

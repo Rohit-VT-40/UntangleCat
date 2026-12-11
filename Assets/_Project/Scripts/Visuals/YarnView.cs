@@ -25,6 +25,10 @@ namespace UntangleCat.Visuals
         private const float ShadowOffsetX = 0.04f;
         private const float ShadowOffsetY = -0.06f;
 
+        private static Shader _cachedSpriteShader;
+        private static Shader _cachedStitchedShader;
+        private static Shader _cachedTwistedShader;
+
         private YarnStrandData _data;
         private LineRenderer _shadowLine;
         private MeshFilter _meshFilter;
@@ -63,17 +67,35 @@ namespace UntangleCat.Visuals
             YarnColorPalette.PaletteEntry palette = YarnColorPalette.Get(data.colorIndex);
             int baseSort = data.layerOrder * 10;
 
-            Shader spriteShader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
-            if (spriteShader == null) spriteShader = Shader.Find("Sprites/Default");
+            if (_cachedSpriteShader == null)
+            {
+                _cachedSpriteShader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
+                if (_cachedSpriteShader == null) _cachedSpriteShader = Shader.Find("Sprites/Default");
+            }
+            Shader spriteShader = _cachedSpriteShader;
 
             _shadowMaterial = new Material(spriteShader);
             _shadowLine = CreateShadowLine("Shadow", _shadowMaterial, 0.195f, new Color(0.22f, 0.14f, 0.09f, 0.12f), baseSort);
 
-            string shaderRes = ActiveStyle == YarnRenderStyle.Stitched ? "Shaders/StitchedYarn" : "Shaders/TwistedYarn";
-            string shaderName = ActiveStyle == YarnRenderStyle.Stitched ? "UntangleCat/StitchedYarn" : "UntangleCat/TwistedYarn";
-
-            Shader yarnShader = Resources.Load<Shader>(shaderRes);
-            if (yarnShader == null) yarnShader = Shader.Find(shaderName);
+            Shader yarnShader;
+            if (ActiveStyle == YarnRenderStyle.Stitched)
+            {
+                if (_cachedStitchedShader == null)
+                {
+                    _cachedStitchedShader = Resources.Load<Shader>("Shaders/StitchedYarn");
+                    if (_cachedStitchedShader == null) _cachedStitchedShader = Shader.Find("UntangleCat/StitchedYarn");
+                }
+                yarnShader = _cachedStitchedShader;
+            }
+            else
+            {
+                if (_cachedTwistedShader == null)
+                {
+                    _cachedTwistedShader = Resources.Load<Shader>("Shaders/TwistedYarn");
+                    if (_cachedTwistedShader == null) _cachedTwistedShader = Shader.Find("UntangleCat/TwistedYarn");
+                }
+                yarnShader = _cachedTwistedShader;
+            }
 
             if (yarnShader != null && yarnShader.isSupported)
             {
