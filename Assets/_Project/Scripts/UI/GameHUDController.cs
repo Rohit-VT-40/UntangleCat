@@ -38,8 +38,6 @@ namespace UntangleCat.UI
         public event Action OnRetryClicked;
         public event Action OnNextStageClicked;
         public event Action OnHomePlayClicked;
-        public event Action OnZoomInClicked;
-        public event Action OnZoomOutClicked;
 
         private class HeartSlot
         {
@@ -57,8 +55,6 @@ namespace UntangleCat.UI
         private Button _prevBtn;
         private Button _hintBtn;
         private Button _nextBtn;
-        private Button _zoomInBtn;
-        private Button _zoomOutBtn;
 
         private RectTransform _toastRect;
         private CanvasGroup _toastGroup;
@@ -189,12 +185,6 @@ namespace UntangleCat.UI
             if (_prevBtn != null) _prevBtn.interactable = canInteract && canPrev;
             if (_hintBtn != null) _hintBtn.interactable = canInteract;
             if (_nextBtn != null) _nextBtn.interactable = canInteract && canNext;
-        }
-
-        public void RefreshZoomButtons(float zoom)
-        {
-            if (_zoomOutBtn != null) _zoomOutBtn.interactable = zoom > 1.02f;
-            if (_zoomInBtn != null) _zoomInBtn.interactable = zoom < 2.38f;
         }
 
         public void ShowToast(string message)
@@ -653,44 +643,6 @@ namespace UntangleCat.UI
                 new Vector2(134f, 54f),
                 20,
                 () => OnNextClicked?.Invoke());
-
-            // Compact bottom-right zoom pill (+ / -)
-            var zoomPill = UIHelpers.CreateShadowedCard("ZoomControls", parent, CardWhite, CardLip, 4f);
-            var zoomRoot = zoomPill.transform.parent.GetComponent<RectTransform>();
-            zoomRoot.anchorMin = new Vector2(1f, 0f);
-            zoomRoot.anchorMax = new Vector2(1f, 0f);
-            zoomRoot.pivot = new Vector2(1f, 0f);
-            zoomRoot.sizeDelta = new Vector2(54f, 108f);
-            zoomRoot.anchoredPosition = new Vector2(-18f, 94f);
-
-            var zv = zoomPill.gameObject.AddComponent<VerticalLayoutGroup>();
-            zv.padding = new RectOffset(5, 5, 5, 5);
-            zv.spacing = 6f;
-            zv.childAlignment = TextAnchor.MiddleCenter;
-            zv.childControlWidth = false;
-            zv.childControlHeight = false;
-
-            _zoomInBtn = UIHelpers.CreateTactileButton(
-                "ZoomInBtn",
-                zoomPill.transform,
-                "+",
-                CardWhite,
-                CardLip,
-                InkDark,
-                new Vector2(44f, 44f),
-                24,
-                () => OnZoomInClicked?.Invoke());
-
-            _zoomOutBtn = UIHelpers.CreateTactileButton(
-                "ZoomOutBtn",
-                zoomPill.transform,
-                "-",
-                CardWhite,
-                CardLip,
-                InkDark,
-                new Vector2(44f, 44f),
-                24,
-                () => OnZoomOutClicked?.Invoke());
         }
 
         private void BuildOutOfLivesModal(Transform parent)

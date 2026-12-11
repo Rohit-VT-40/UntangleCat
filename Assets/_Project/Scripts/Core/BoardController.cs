@@ -23,6 +23,9 @@ namespace UntangleCat.Core
         private const float SlideDuration = 0.46f;
         private const float MinZoom = 1.0f;
         private const float MaxZoom = 2.4f;
+        private const float DoubleTapZoom = 1.85f;
+        private const float DoubleTapMaxDelay = 0.32f;
+        private const float DoubleTapMaxDistPx = 56f;
         private const float DragThresholdPx = 14f;
 
         private class StrandInstance
@@ -56,21 +59,24 @@ namespace UntangleCat.Core
         private float _zoomMultiplier = 1f;
         private float _zoomTarget = 1f;
         private Vector2 _panOffset;
+        private Vector2 _panTarget;
+        private Vector2 _shakeOffset;
         private bool _pointerDownValid;
         private bool _isPanDragging;
         private Vector2 _pointerDownScreenPos;
         private Vector2 _lastDragScreenPos;
         private bool _wasPinching;
         private float _lastPinchDist;
+        private Vector2 _lastPinchMidScreenPos;
+        private float _lastEmptyTapTime = -10f;
+        private Vector2 _lastEmptyTapScreenPos;
 
         public event Action<int> OnStrandCleared;
         public event Action<int> OnStrandBlocked;
-        public event Action<float> OnZoomChanged;
 
         public bool IsBusy => _activeAnimations > 0;
         public int RemainingCount => _currentLevel == null ? 0 : _currentLevel.strands.Count - _clearedIds.Count;
         public IReadOnlyCollection<int> ClearedIds => _clearedIds;
-        public float ZoomTarget => _zoomTarget;
 
         private void OnEnable()
         {
@@ -80,24 +86,10 @@ namespace UntangleCat.Core
             }
         }
 
-        public void ZoomInStep()
-        {
-            _zoomTarget = Mathf.Clamp(_zoomTarget + 0.45f, MinZoom, MaxZoom);
-            OnZoomChanged?.Invoke(_zoomTarget);
-        }
-
-        public void ZoomOutStep()
-        {
-            _zoomTarget = Mathf.Clamp(_zoomTarget - 0.45f, MinZoom, MaxZoom);
-            if (_zoomTarget <= 1.02f) _zoomTarget = MinZoom;
-            OnZoomChanged?.Invoke(_zoomTarget);
-        }
-
         public void ResetZoom()
         {
             _zoomTarget = MinZoom;
-            _panOffset = Vector2.zero;
-            OnZoomChanged?.Invoke(_zoomTarget);
+            _panTarget = Vector2.zero;
         }
 
         public void Initialize(Camera mainCam)
@@ -127,16 +119,22 @@ namespace UntangleCat.Core
         {
             StopAllCoroutines();
             _boardShakeCoroutine = null;
-            if (_boardRoot != null) _boardRoot.localPosition = Vector3.zero;
+            if (_boardRoot != null)
+            {
+                _boardRoot.localPosition = Vector3.zero;
+                _boardRoot.localScale = Vector3.one;
+            }
             _activeAnimations = 0;
             _inputLocked = false;
             _zoomMultiplier = MinZoom;
             _zoomTarget = MinZoom;
             _panOffset = Vector2.zero;
+            _panTarget = Vector2.zero;
+            _shakeOffset = Vector2.zero;
             _pointerDownValid = false;
             _isPanDragging = false;
             _wasPinching = false;
-            OnZoomChanged?.Invoke(_zoomTarget);
+            _lastEmptyTapTime = -10f;
 
             ClearBoardObjects();
             _currentLevel = level;
@@ -258,7 +256,7 @@ namespace UntangleCat.Core
                 FrameCameraToBoard();
             }
 
-            UpdateCameraZoomPan();
+            UpdateBoardZoomPan();
 
             if (_inputLocked || _currentLevel == null)
             {
@@ -301,15 +299,18 @@ namespace UntangleCat.Core
                     if (!_isPanDragging && Vector2.Distance(screenPos, _pointerDownScreenPos) > DragThresholdPx)
                     {
                         _isPanDragging = true;
+                        _lastEmptyTapTime = -10f;
                         SetHoveredStrand(-1);
                     }
 
                     if (_isPanDragging && _mainCam != null)
                     {
-                        Vector3 prevW = _mainCam.ScreenToWorldPoint(new Vector3(_lastDragScreenPos.x, _lastDragScreenPos.y, -_mainCam.transform.position.z));
-                        Vector3 currW = _mainCam.ScreenToWorldPoint(new Vector3(screenPos.x, screenPos.y, -_mainCam.transform.position.z));
-                        _panOffset -= new Vector2(currW.x - prevW.x, currW.y - prevW.y);
-                        ClampPanOffset();
+                        Vector2 prevW = ScreenToWorld2D(_lastDragScreenPos);
+                        Vector2 currW = ScreenToWorld2D(screenPos);
+                        Vector2 delta = currW - prevW;
+                        _panTarget = ClampPan(_panTarget + delta, _zoomTarget);
+                        _panOffset = ClampPan(_panOffset + delta, _zoomMultiplier);
+                        ApplyBoardZoomTransform();
                     }
                 }
                 _lastDragScreenPos = screenPos;
@@ -344,20 +345,20 @@ namespace UntangleCat.Core
                 if (!IsPointerOverUI(t0.screenPosition) && !IsPointerOverUI(t1.screenPosition))
                 {
                     float dist = Vector2.Distance(t0.screenPosition, t1.screenPosition);
+                    Vector2 midScreen = (t0.screenPosition + t1.screenPosition) * 0.5f;
                     if (_wasPinching && _lastPinchDist > 4f && dist > 4f)
                     {
                         float ratio = dist / _lastPinchDist;
                         float nextZoom = Mathf.Clamp(_zoomTarget * ratio, MinZoom, MaxZoom);
-                        if (!Mathf.Approximately(nextZoom, _zoomTarget))
-                        {
-                            _zoomTarget = nextZoom;
-                            OnZoomChanged?.Invoke(_zoomTarget);
-                        }
+                        if (nextZoom <= 1.02f) nextZoom = MinZoom;
+                        SetZoomAnchoredAtScreenPoint(nextZoom, _lastPinchMidScreenPos, midScreen);
                     }
                     _lastPinchDist = dist;
+                    _lastPinchMidScreenPos = midScreen;
                     _wasPinching = true;
                     _pointerDownValid = false;
                     _isPanDragging = false;
+                    _lastEmptyTapTime = -10f;
                     return;
                 }
             }
@@ -373,17 +374,33 @@ namespace UntangleCat.Core
                     {
                         float nextZoom = Mathf.Clamp(_zoomTarget + Mathf.Sign(scrollY) * 0.25f, MinZoom, MaxZoom);
                         if (nextZoom <= 1.02f) nextZoom = MinZoom;
-                        if (!Mathf.Approximately(nextZoom, _zoomTarget))
-                        {
-                            _zoomTarget = nextZoom;
-                            OnZoomChanged?.Invoke(_zoomTarget);
-                        }
+                        SetZoomAnchoredAtScreenPoint(nextZoom, mousePos, mousePos);
                     }
                 }
             }
         }
 
-        private void UpdateCameraZoomPan()
+        private void SetZoomAnchoredAtScreenPoint(float nextZoom, Vector2 prevScreenAnchor, Vector2 currScreenAnchor)
+        {
+            if (nextZoom <= 1.02f)
+            {
+                _zoomTarget = MinZoom;
+                _panTarget = Vector2.zero;
+                return;
+            }
+
+            Vector2 pivot = _boardBounds.center;
+            Vector2 prevW = ScreenToWorld2D(prevScreenAnchor);
+            Vector2 currW = ScreenToWorld2D(currScreenAnchor);
+            float z0 = Mathf.Max(MinZoom, _zoomTarget);
+            Vector2 rel = (prevW - pivot - _panTarget) / z0;
+            Vector2 nextPan = currW - pivot - nextZoom * rel;
+
+            _zoomTarget = nextZoom;
+            _panTarget = ClampPan(nextPan, nextZoom);
+        }
+
+        private void UpdateBoardZoomPan()
         {
             if (_mainCam == null || _currentLevel == null) return;
 
@@ -391,7 +408,7 @@ namespace UntangleCat.Core
             float t = 1f - Mathf.Exp(-14f * dt);
 
             float prevZoom = _zoomMultiplier;
-            Vector2 prevPos = new Vector2(_mainCam.transform.position.x, _mainCam.transform.position.y);
+            Vector2 prevPan = _panOffset;
 
             _zoomMultiplier = Mathf.Lerp(_zoomMultiplier, _zoomTarget, t);
             if (Mathf.Abs(_zoomMultiplier - _zoomTarget) < 0.001f)
@@ -401,44 +418,65 @@ namespace UntangleCat.Core
 
             if (_zoomTarget <= 1.02f)
             {
+                _panTarget = Vector2.zero;
                 _panOffset = Vector2.Lerp(_panOffset, Vector2.zero, t);
                 if (_panOffset.sqrMagnitude < 0.0001f) _panOffset = Vector2.zero;
             }
             else
             {
-                ClampPanOffset();
+                _panTarget = ClampPan(_panTarget, _zoomTarget);
+                _panOffset = Vector2.Lerp(_panOffset, _panTarget, t);
+                if ((_panOffset - _panTarget).sqrMagnitude < 0.000004f) _panOffset = _panTarget;
+                _panOffset = ClampPan(_panOffset, _zoomMultiplier);
             }
 
-            ApplyCameraTransform();
-
-            Vector2 newPos = new Vector2(_mainCam.transform.position.x, _mainCam.transform.position.y);
-            if (!Mathf.Approximately(prevZoom, _zoomMultiplier) || (newPos - prevPos).sqrMagnitude > 0.000001f)
+            if (!Mathf.Approximately(prevZoom, _zoomMultiplier) || (_panOffset - prevPan).sqrMagnitude > 0.000001f)
             {
-                _tabletop?.UpdateBackdropForCamera(_mainCam);
+                ApplyBoardZoomTransform();
             }
         }
 
-        private void ClampPanOffset()
+        private Vector2 ClampPan(Vector2 pan, float zoom)
         {
-            if (_zoomMultiplier <= 1.01f)
-            {
-                _panOffset = Vector2.zero;
-                return;
-            }
+            if (zoom <= 1.01f) return Vector2.zero;
 
-            float zoomFrac = 1f - (1f / Mathf.Max(1f, _zoomMultiplier));
-            float maxPanX = Mathf.Max(1.0f, (_boardBounds.extents.x + 1.35f) * zoomFrac + 0.65f);
-            float maxPanY = Mathf.Max(1.0f, (_boardBounds.extents.y + 1.65f) * zoomFrac + 0.65f);
-            _panOffset.x = Mathf.Clamp(_panOffset.x, -maxPanX, maxPanX);
-            _panOffset.y = Mathf.Clamp(_panOffset.y, -maxPanY, maxPanY);
+            float zDelta = zoom - 1f;
+            float maxPanX = Mathf.Max(0.45f, _boardBounds.extents.x * zDelta + 0.55f);
+            float maxPanY = Mathf.Max(0.55f, _boardBounds.extents.y * zDelta + 0.85f);
+            pan.x = Mathf.Clamp(pan.x, -maxPanX, maxPanX);
+            pan.y = Mathf.Clamp(pan.y, -maxPanY, maxPanY);
+            return pan;
         }
 
-        private void ApplyCameraTransform()
+        private void ApplyBoardZoomTransform()
         {
-            if (_mainCam == null) return;
-            _mainCam.orthographic = true;
-            _mainCam.orthographicSize = _baseOrthoSize / Mathf.Max(MinZoom, _zoomMultiplier);
-            _mainCam.transform.position = new Vector3(_baseCamCenter.x + _panOffset.x, _baseCamCenter.y + _panOffset.y, -10f);
+            float z = Mathf.Max(MinZoom, _zoomMultiplier);
+            Vector2 pivot = _boardBounds.center;
+
+            if (_boardRoot != null)
+            {
+                Vector2 rootPos = pivot * (1f - z) + _panOffset + _shakeOffset;
+                _boardRoot.localScale = new Vector3(z, z, 1f);
+                _boardRoot.localPosition = new Vector3(rootPos.x, rootPos.y, 0f);
+            }
+
+            _tabletop?.SetBoardZoomAndPan(pivot, z, _panOffset);
+        }
+
+        private Vector2 ScreenToWorld2D(Vector2 screenPos)
+        {
+            if (_mainCam == null) _mainCam = Camera.main;
+            if (_mainCam == null) return Vector2.zero;
+            Vector3 w = _mainCam.ScreenToWorldPoint(new Vector3(screenPos.x, screenPos.y, -_mainCam.transform.position.z));
+            return new Vector2(w.x, w.y);
+        }
+
+        private Vector2 ScreenToBoardLocal(Vector2 screenPos)
+        {
+            Vector2 world2 = ScreenToWorld2D(screenPos);
+            if (_boardRoot == null) return world2;
+            Vector3 local3 = _boardRoot.InverseTransformPoint(new Vector3(world2.x, world2.y, 0f));
+            return new Vector2(local3.x, local3.y);
         }
 
         private void UpdateHover(Vector2 screenPos)
@@ -446,8 +484,7 @@ namespace UntangleCat.Core
             if (_mainCam == null) _mainCam = Camera.main;
             if (_mainCam == null) return;
 
-            Vector3 world3 = _mainCam.ScreenToWorldPoint(new Vector3(screenPos.x, screenPos.y, -_mainCam.transform.position.z));
-            CatNodeView hoverCat = FindTopmostCatAt(new Vector2(world3.x, world3.y));
+            CatNodeView hoverCat = FindTopmostCatAt(ScreenToBoardLocal(screenPos));
             SetHoveredStrand(hoverCat != null ? hoverCat.StrandId : -1);
         }
 
@@ -478,11 +515,27 @@ namespace UntangleCat.Core
             if (_mainCam == null) _mainCam = Camera.main;
             if (_mainCam == null) return;
 
-            Vector3 world3 = _mainCam.ScreenToWorldPoint(new Vector3(screenPos.x, screenPos.y, -_mainCam.transform.position.z));
-            Vector2 world2 = new Vector2(world3.x, world3.y);
+            Vector2 boardLocal = ScreenToBoardLocal(screenPos);
+            CatNodeView hitCat = FindTopmostCatAt(boardLocal);
+            if (hitCat == null)
+            {
+                float now = Time.unscaledTime;
+                if (now - _lastEmptyTapTime <= DoubleTapMaxDelay &&
+                    Vector2.Distance(screenPos, _lastEmptyTapScreenPos) <= DoubleTapMaxDistPx)
+                {
+                    _lastEmptyTapTime = -10f;
+                    float targetZoom = _zoomTarget > 1.06f ? MinZoom : DoubleTapZoom;
+                    SetZoomAnchoredAtScreenPoint(targetZoom, screenPos, screenPos);
+                }
+                else
+                {
+                    _lastEmptyTapTime = now;
+                    _lastEmptyTapScreenPos = screenPos;
+                }
+                return;
+            }
 
-            CatNodeView hitCat = FindTopmostCatAt(world2);
-            if (hitCat == null) return;
+            _lastEmptyTapTime = -10f;
 
             if (!_strands.TryGetValue(hitCat.StrandId, out StrandInstance inst)) return;
             if (inst.IsCleared || inst.IsAnimating) return;
@@ -506,7 +559,7 @@ namespace UntangleCat.Core
             }
         }
 
-        private CatNodeView FindTopmostCatAt(Vector2 worldPos)
+        private CatNodeView FindTopmostCatAt(Vector2 boardLocalPos)
         {
             CatNodeView best = null;
             int bestLayer = int.MinValue;
@@ -522,7 +575,7 @@ namespace UntangleCat.Core
                     if (inst.IsCleared || inst.IsAnimating) continue;
                 }
 
-                float d = Vector2.Distance(worldPos, cat.Position2D);
+                float d = Vector2.Distance(boardLocalPos, cat.Position2D);
                 if (d <= TapHitRadius)
                 {
                     if (cat.LayerOrder > bestLayer || (cat.LayerOrder == bestLayer && d < bestDist))
@@ -657,17 +710,13 @@ namespace UntangleCat.Core
                 float damp = 1f - u;
                 float x = Mathf.Sin(elapsed * 70f) * 0.13f * damp;
                 float y = Mathf.Cos(elapsed * 92f) * 0.03f * damp;
-                if (_boardRoot != null)
-                {
-                    _boardRoot.localPosition = new Vector3(x, y, 0f);
-                }
+                _shakeOffset = new Vector2(x, y);
+                ApplyBoardZoomTransform();
                 yield return null;
             }
 
-            if (_boardRoot != null)
-            {
-                _boardRoot.localPosition = Vector3.zero;
-            }
+            _shakeOffset = Vector2.zero;
+            ApplyBoardZoomTransform();
             _boardShakeCoroutine = null;
         }
 
@@ -828,8 +877,7 @@ namespace UntangleCat.Core
                 _tabletop.UpdateLayout(_mainCam, _boardBounds);
             }
 
-            ApplyCameraTransform();
-            _tabletop?.UpdateBackdropForCamera(_mainCam);
+            ApplyBoardZoomTransform();
         }
 
         private bool IsPointerOverUI(Vector2 screenPos)

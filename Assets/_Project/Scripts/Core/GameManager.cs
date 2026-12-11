@@ -117,16 +117,12 @@ namespace UntangleCat.Core
             hudGo.transform.SetParent(transform, false);
             _hud = hudGo.AddComponent<GameHUDController>();
             _hud.Initialize(mainCam);
-            _board.OnZoomChanged += _hud.RefreshZoomButtons;
             _hud.OnPrevClicked += HandlePrev;
             _hud.OnHintClicked += HandleHint;
             _hud.OnNextClicked += HandleNext;
             _hud.OnRetryClicked += HandleRetry;
             _hud.OnNextStageClicked += HandleNextStage;
             _hud.OnHomePlayClicked += HandleHomePlay;
-            _hud.OnZoomInClicked += HandleZoomIn;
-            _hud.OnZoomOutClicked += HandleZoomOut;
-            _hud.RefreshZoomButtons(_board.ZoomTarget);
 
             _board.SetInputLocked(true);
             _hud.ShowHomePage(true, ProgressService.HighestUnlockedStage);
@@ -141,22 +137,6 @@ namespace UntangleCat.Core
                 _hud.ShowHomePage(false, ProgressService.HighestUnlockedStage);
                 LoadStage(ProgressService.HighestUnlockedStage);
             });
-        }
-
-        private void HandleZoomIn()
-        {
-            if (_roundEnded) return;
-            _audio.PlayButtonClick();
-            _haptics.PlayUiClick();
-            _board.ZoomInStep();
-        }
-
-        private void HandleZoomOut()
-        {
-            if (_roundEnded) return;
-            _audio.PlayButtonClick();
-            _haptics.PlayUiClick();
-            _board.ZoomOutStep();
         }
 
         public void LoadStage(int stageNumber)

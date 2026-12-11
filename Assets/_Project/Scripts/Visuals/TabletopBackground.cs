@@ -34,6 +34,10 @@ namespace UntangleCat.Visuals
         private SpriteRenderer _yarnCream;
         private SpriteRenderer _pawCookie;
 
+        private readonly Vector3[] _propBasePos = new Vector3[5];
+        private readonly bool[] _propHasBase = new bool[5];
+        private float _currentZoom = 1f;
+
         private Camera _cam;
         private Bounds _lastBounds;
         private bool _hasLayout;
@@ -65,6 +69,7 @@ namespace UntangleCat.Visuals
             UpdateWoodBackdrop(camPos, halfW, ortho);
             UpdateKnittedCarpet(boardBounds, out float matW, out float matH);
             UpdateCornerProps(camPos, halfW, ortho, boardBounds.center, matW, matH);
+            SetBoardZoomAndPan(boardBounds.center, _currentZoom, Vector2.zero);
         }
 
         public void RefreshIfHasLayout()
@@ -75,21 +80,53 @@ namespace UntangleCat.Visuals
             }
         }
 
-        public void UpdateBackdropForCamera(Camera mainCam)
+        /// <summary>
+        /// Scales and translates ONLY the white knitted carpet together with the board's cats/yarns,
+        /// leaving the wooden table, camera, and HUD fixed, while smoothly fading corner props out when zoomed in.
+        /// </summary>
+        public void SetBoardZoomAndPan(Vector2 pivot, float zoom, Vector2 panOffset)
         {
-            if (mainCam != null) _cam = mainCam;
-            if (_cam == null) _cam = Camera.main;
-            if (_cam == null) return;
+            _currentZoom = Mathf.Max(1f, zoom);
 
-            float ortho = _cam.orthographicSize;
-            float aspect = Mathf.Max(0.45f, _cam.aspect);
-            float halfW = ortho * aspect;
-            UpdateWoodBackdrop(_cam.transform.position, halfW, ortho);
+            if (_matTransform != null)
+            {
+                _matTransform.localPosition = new Vector3(pivot.x + panOffset.x, pivot.y + panOffset.y, 5f);
+                _matTransform.localScale = new Vector3(_currentZoom, _currentZoom, 1f);
+            }
+
+            float fadeT = Mathf.Clamp01((_currentZoom - 1.02f) / 0.28f);
+            float propAlpha = 1f - fadeT;
+            ApplyPropZoomVisual(0, _leavesTl, propAlpha, fadeT, new Vector2(-0.35f, 0.35f));
+            ApplyPropZoomVisual(1, _clothBr, propAlpha, fadeT, new Vector2(0.35f, -0.35f));
+            ApplyPropZoomVisual(2, _yarnPink, propAlpha, fadeT, new Vector2(0.45f, 0.25f));
+            ApplyPropZoomVisual(3, _yarnCream, propAlpha, fadeT, new Vector2(-0.45f, -0.25f));
+            ApplyPropZoomVisual(4, _pawCookie, propAlpha, fadeT, new Vector2(0.45f, -0.25f));
+        }
+
+        private void ApplyPropZoomVisual(int idx, SpriteRenderer sr, float alpha, float slideT, Vector2 pushDir)
+        {
+            if (sr == null) return;
+            bool visible = sr.sprite != null && alpha > 0.005f;
+            sr.enabled = visible;
+            if (!visible) return;
+
+            if (_propHasBase[idx])
+            {
+                Vector3 basePos = _propBasePos[idx];
+                sr.transform.position = new Vector3(
+                    basePos.x + pushDir.x * slideT,
+                    basePos.y + pushDir.y * slideT,
+                    basePos.z);
+            }
+
+            Color c = sr.color;
+            c.a = alpha;
+            sr.color = c;
         }
 
         private void Update()
         {
-            if (_leavesTl != null)
+            if (_leavesTl != null && _leavesTl.enabled)
             {
                 float sway = Mathf.Sin(Time.time * 1.15f) * 1.6f;
                 _leavesTl.transform.localRotation = Quaternion.Euler(0f, 0f, sway);
@@ -371,6 +408,25 @@ namespace UntangleCat.Visuals
                     _pawCookie.transform.position = new Vector3(x, y, 7f);
                     _pawCookie.transform.localScale = Vector3.one * cookieScale;
                 }
+            }
+
+            SavePropBase(0, _leavesTl);
+            SavePropBase(1, _clothBr);
+            SavePropBase(2, _yarnPink);
+            SavePropBase(3, _yarnCream);
+            SavePropBase(4, _pawCookie);
+        }
+
+        private void SavePropBase(int idx, SpriteRenderer sr)
+        {
+            if (sr != null)
+            {
+                _propBasePos[idx] = sr.transform.position;
+                _propHasBase[idx] = true;
+            }
+            else
+            {
+                _propHasBase[idx] = false;
             }
         }
 
