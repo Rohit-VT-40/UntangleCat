@@ -14,7 +14,12 @@ namespace UntangleCat.Core
         public const float YarnHalfWidth = 0.098f;
         public const float CatOnYarnBlockRadius = 0.48f;
         public const float CatOnCatBlockRadius = 0.50f;
+        private const float CatOnYarnBlockRadiusSq = CatOnYarnBlockRadius * CatOnYarnBlockRadius;
+        private const float CatOnCatBlockRadiusSq = CatOnCatBlockRadius * CatOnCatBlockRadius;
         private const int SampleSegments = 28;
+
+        private static readonly List<Vector2> _polyBuffer = new List<Vector2>(SampleSegments + 1);
+        private static readonly List<YarnStrandData> _activeBlockersBuffer = new List<YarnStrandData>(32);
 
         public static bool DoesUpperBlockLower(in YarnStrandData otherCatOwner, in YarnStrandData target)
         {
@@ -23,19 +28,18 @@ namespace UntangleCat.Core
                 return false;
             }
 
-            if (Vector2.Distance(otherCatOwner.startPos, target.startPos) < CatOnCatBlockRadius ||
-                Vector2.Distance(otherCatOwner.startPos, target.endPos) < CatOnCatBlockRadius ||
-                Vector2.Distance(otherCatOwner.endPos, target.startPos) < CatOnCatBlockRadius ||
-                Vector2.Distance(otherCatOwner.endPos, target.endPos) < CatOnCatBlockRadius)
+            if ((otherCatOwner.startPos - target.startPos).sqrMagnitude < CatOnCatBlockRadiusSq ||
+                (otherCatOwner.startPos - target.endPos).sqrMagnitude < CatOnCatBlockRadiusSq ||
+                (otherCatOwner.endPos - target.startPos).sqrMagnitude < CatOnCatBlockRadiusSq ||
+                (otherCatOwner.endPos - target.endPos).sqrMagnitude < CatOnCatBlockRadiusSq)
             {
                 return true;
             }
 
-            var targetPoly = new List<Vector2>(SampleSegments + 1);
-            BezierUtility.SampleCurve(target, SampleSegments, targetPoly);
+            BezierUtility.SampleCurve(target, SampleSegments, _polyBuffer);
 
-            return BezierUtility.DistancePointToPolyline(otherCatOwner.startPos, targetPoly) < CatOnYarnBlockRadius ||
-                   BezierUtility.DistancePointToPolyline(otherCatOwner.endPos, targetPoly) < CatOnYarnBlockRadius;
+            return BezierUtility.DistancePointToPolylineSq(otherCatOwner.startPos, _polyBuffer) < CatOnYarnBlockRadiusSq ||
+                   BezierUtility.DistancePointToPolylineSq(otherCatOwner.endPos, _polyBuffer) < CatOnYarnBlockRadiusSq;
         }
 
         public struct BlockingHitInfo
@@ -72,16 +76,16 @@ namespace UntangleCat.Core
 
             // Collect all active other strands so any overlapping cat face blocks regardless of layer order;
             // pure yarn-on-yarn crossings are ignored.
-            var activeBlockers = new List<YarnStrandData>();
+            _activeBlockersBuffer.Clear();
             for (int i = 0; i < allStrands.Count; i++)
             {
                 YarnStrandData other = allStrands[i];
                 if (other.id == targetStrandId) continue;
                 if (clearedIds != null && clearedIds.Contains(other.id)) continue;
-                activeBlockers.Add(other);
+                _activeBlockersBuffer.Add(other);
             }
 
-            if (activeBlockers.Count == 0)
+            if (_activeBlockersBuffer.Count == 0)
             {
                 return default;
             }
@@ -93,18 +97,20 @@ namespace UntangleCat.Core
                 Vector2 ptA = BezierUtility.Evaluate(target, inwardT);
                 Vector2 ptB = BezierUtility.Evaluate(target, 1f - inwardT);
 
-                for (int b = 0; b < activeBlockers.Count; b++)
+                for (int b = 0; b < _activeBlockersBuffer.Count; b++)
                 {
-                    YarnStrandData other = activeBlockers[b];
-                    float dAStart = Vector2.Distance(ptA, other.startPos);
-                    float dAEnd = Vector2.Distance(ptA, other.endPos);
-                    float dBStart = Vector2.Distance(ptB, other.startPos);
-                    float dBEnd = Vector2.Distance(ptB, other.endPos);
+                    YarnStrandData other = _activeBlockersBuffer[b];
+                    float dAStartSq = (ptA - other.startPos).sqrMagnitude;
+                    float dAEndSq = (ptA - other.endPos).sqrMagnitude;
+                    float dBStartSq = (ptB - other.startPos).sqrMagnitude;
+                    float dBEndSq = (ptB - other.endPos).sqrMagnitude;
 
-                    float minD = Mathf.Min(Mathf.Min(dAStart, dAEnd), Mathf.Min(dBStart, dBEnd));
-                    if (minD < CatOnCatBlockRadius)
+                    float minStartSq = dAStartSq < dBStartSq ? dAStartSq : dBStartSq;
+                    float minEndSq = dAEndSq < dBEndSq ? dAEndSq : dBEndSq;
+                    float minDSq = minStartSq < minEndSq ? minStartSq : minEndSq;
+                    if (minDSq < CatOnCatBlockRadiusSq)
                     {
-                        bool hitStart = Mathf.Min(dAStart, dBStart) <= Mathf.Min(dAEnd, dBEnd);
+                        bool hitStart = minStartSq <= minEndSq;
                         float clampedT = Mathf.Clamp(inwardT, 0.08f, 0.44f);
                         return new BlockingHitInfo
                         {
@@ -120,15 +126,14 @@ namespace UntangleCat.Core
             }
 
             // Fallback in case endpoint/polyline proximity triggered DoesUpperBlockLower between march steps
-            for (int b = 0; b < activeBlockers.Count; b++)
+            for (int b = 0; b < _activeBlockersBuffer.Count; b++)
             {
-                YarnStrandData other = activeBlockers[b];
+                YarnStrandData other = _activeBlockersBuffer[b];
                 if (DoesUpperBlockLower(other, target))
                 {
-                    var targetPoly = new List<Vector2>(SampleSegments + 1);
-                    BezierUtility.SampleCurve(target, SampleSegments, targetPoly);
-                    bool hitStart = BezierUtility.DistancePointToPolyline(other.startPos, targetPoly) <=
-                                    BezierUtility.DistancePointToPolyline(other.endPos, targetPoly);
+                    BezierUtility.SampleCurve(target, SampleSegments, _polyBuffer);
+                    bool hitStart = BezierUtility.DistancePointToPolylineSq(other.startPos, _polyBuffer) <=
+                                    BezierUtility.DistancePointToPolylineSq(other.endPos, _polyBuffer);
                     float clampedT = 0.14f;
                     return new BlockingHitInfo
                     {

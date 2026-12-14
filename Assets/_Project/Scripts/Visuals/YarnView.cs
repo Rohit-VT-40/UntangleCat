@@ -14,20 +14,38 @@ namespace UntangleCat.Visuals
     /// <summary>
     /// Renders a single yarn strand as a procedural ribbon mesh using either the crisp
     /// StitchedYarn shader (dashed center stitch) or TwistedYarn shader (3D braided rope),
-    /// paired with a soft drop shadow underneath.
+    /// paired with a soft drop shadow underneath. Supports pooling via Initialize().
     /// </summary>
     public class YarnView : MonoBehaviour
     {
         public static YarnRenderStyle ActiveStyle = YarnRenderStyle.Stitched;
 
-        private const int CurveSegments = 60;
-        private const float HalfWidth = 0.098f;
-        private const float ShadowOffsetX = 0.04f;
-        private const float ShadowOffsetY = -0.06f;
+        private const int CurveSegments = 32;
+        private static readonly Color DefaultShadowColor = new Color(0.22f, 0.14f, 0.09f, 0.12f);
+
+        private float HalfWidth => GameSettings.Active != null ? GameSettings.Active.yarnHalfWidth : 0.098f;
+        private float ShadowWidth => GameSettings.Active != null ? GameSettings.Active.yarnShadowWidth : 0.195f;
+        private float ShadowOffsetX => GameSettings.Active != null ? GameSettings.Active.yarnShadowOffset.x : 0.04f;
+        private float ShadowOffsetY => GameSettings.Active != null ? GameSettings.Active.yarnShadowOffset.y : -0.06f;
+        private Color ShadowColor => GameSettings.Active != null ? GameSettings.Active.yarnShadowColor : DefaultShadowColor;
+        private float DashFreq => GameSettings.Active != null ? GameSettings.Active.stitchedDashFrequency : 3.6f;
+        private float TwistFreq => GameSettings.Active != null ? GameSettings.Active.twistedFrequency : 3.1f;
+
+        private static readonly int PropYarnColor = Shader.PropertyToID("_YarnColor");
+        private static readonly int PropOutlineColor = Shader.PropertyToID("_OutlineColor");
+        private static readonly int PropStitchColor = Shader.PropertyToID("_StitchColor");
+        private static readonly int PropDashFreq = Shader.PropertyToID("_DashFreq");
+        private static readonly int PropShadowColor = Shader.PropertyToID("_ShadowColor");
+        private static readonly int PropHighlightColor = Shader.PropertyToID("_HighlightColor");
+        private static readonly int PropTwistFreq = Shader.PropertyToID("_TwistFreq");
+        private static readonly int PropHoverGlow = Shader.PropertyToID("_HoverGlow");
+        private static readonly int PropAlpha = Shader.PropertyToID("_Alpha");
 
         private static Shader _cachedSpriteShader;
         private static Shader _cachedStitchedShader;
         private static Shader _cachedTwistedShader;
+        private static Material _sharedShadowMaterial;
+        private static readonly Vector3[][] ShadowPosBuffers = new Vector3[CurveSegments + 2][];
 
         private YarnStrandData _data;
         private LineRenderer _shadowLine;
@@ -35,14 +53,15 @@ namespace UntangleCat.Visuals
         private MeshRenderer _meshRenderer;
         private Mesh _ribbonMesh;
         private Material _yarnMaterial;
-        private Material _shadowMaterial;
+        private YarnRenderStyle _materialStyle;
         private bool _usingCustomShader;
+        private bool _initialized;
 
         private readonly float[] _cumArc = new float[CurveSegments + 1];
-        private readonly List<Vector3> _shadowPoints = new List<Vector3>(CurveSegments + 1);
         private readonly List<Vector3> _verts = new List<Vector3>((CurveSegments + 1) * 2);
         private readonly List<Vector2> _uvs = new List<Vector2>((CurveSegments + 1) * 2);
         private readonly List<int> _tris = new List<int>(CurveSegments * 6);
+        private int _lastBuiltSteps = -1;
 
         private float _tStart;
         private float _tEnd = 1f;
@@ -60,26 +79,76 @@ namespace UntangleCat.Visuals
             _data = data;
             _tStart = 0f;
             _tEnd = 1f;
-            _baseLocalPos = transform.localPosition;
+            _shakeTimer = 0f;
+            _hoverTarget = 0f;
+            _hoverCurrent = 0f;
+            _baseLocalPos = Vector3.zero;
+            transform.localPosition = _baseLocalPos;
 
             BuildArcLengthLookup();
 
             YarnColorPalette.PaletteEntry palette = YarnColorPalette.Get(data.colorIndex);
             int baseSort = data.layerOrder * 10;
 
+            EnsureShaders();
+
+            if (!_initialized)
+            {
+                _initialized = true;
+                _shadowLine = CreateShadowLine("Shadow", _sharedShadowMaterial, ShadowWidth, ShadowColor, baseSort);
+
+                var meshGo = new GameObject("YarnMesh");
+                meshGo.transform.SetParent(transform, false);
+                _meshFilter = meshGo.AddComponent<MeshFilter>();
+                _meshRenderer = meshGo.AddComponent<MeshRenderer>();
+                _meshRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                _meshRenderer.receiveShadows = false;
+
+                _ribbonMesh = new Mesh { name = $"YarnMesh_{data.id}" };
+                _ribbonMesh.MarkDynamic();
+                _meshFilter.sharedMesh = _ribbonMesh;
+            }
+            else
+            {
+                _shadowLine.sortingOrder = baseSort;
+                _shadowLine.startWidth = ShadowWidth;
+                _shadowLine.endWidth = ShadowWidth;
+                _shadowLine.startColor = ShadowColor;
+                _shadowLine.endColor = ShadowColor;
+                _ribbonMesh.name = $"YarnMesh_{data.id}";
+            }
+
+            SetupYarnMaterial(palette);
+            _meshRenderer.sharedMaterial = _yarnMaterial;
+            _meshRenderer.sortingOrder = baseSort + 2;
+
+            enabled = false;
+            RebuildCurve();
+        }
+
+        private static void EnsureShaders()
+        {
+            if (_cachedSpriteShader == null && GameSettings.Active != null)
+                _cachedSpriteShader = GameSettings.Active.spriteUnlitShader;
             if (_cachedSpriteShader == null)
             {
                 _cachedSpriteShader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
                 if (_cachedSpriteShader == null) _cachedSpriteShader = Shader.Find("Sprites/Default");
             }
-            Shader spriteShader = _cachedSpriteShader;
 
-            _shadowMaterial = new Material(spriteShader);
-            _shadowLine = CreateShadowLine("Shadow", _shadowMaterial, 0.195f, new Color(0.22f, 0.14f, 0.09f, 0.12f), baseSort);
+            if (_sharedShadowMaterial == null && _cachedSpriteShader != null)
+            {
+                _sharedShadowMaterial = new Material(_cachedSpriteShader) { name = "SharedYarnShadowMat" };
+            }
+        }
 
+        private void SetupYarnMaterial(YarnColorPalette.PaletteEntry palette)
+        {
             Shader yarnShader;
             if (ActiveStyle == YarnRenderStyle.Stitched)
             {
+                if (_cachedStitchedShader == null && GameSettings.Active != null)
+                    _cachedStitchedShader = GameSettings.Active.stitchedYarnShader;
                 if (_cachedStitchedShader == null)
                 {
                     _cachedStitchedShader = Resources.Load<Shader>("Shaders/StitchedYarn");
@@ -89,6 +158,8 @@ namespace UntangleCat.Visuals
             }
             else
             {
+                if (_cachedTwistedShader == null && GameSettings.Active != null)
+                    _cachedTwistedShader = GameSettings.Active.twistedYarnShader;
                 if (_cachedTwistedShader == null)
                 {
                     _cachedTwistedShader = Resources.Load<Shader>("Shaders/TwistedYarn");
@@ -99,50 +170,44 @@ namespace UntangleCat.Visuals
 
             if (yarnShader != null && yarnShader.isSupported)
             {
+                if (_yarnMaterial == null || !_usingCustomShader || _materialStyle != ActiveStyle)
+                {
+                    if (_yarnMaterial != null) Destroy(_yarnMaterial);
+                    _yarnMaterial = new Material(yarnShader);
+                    _materialStyle = ActiveStyle;
+                }
                 _usingCustomShader = true;
-                _yarnMaterial = new Material(yarnShader);
 
                 if (ActiveStyle == YarnRenderStyle.Stitched)
                 {
-                    _yarnMaterial.SetColor("_YarnColor", Color.Lerp(palette.YarnMain, Color.white, 0.10f));
-                    _yarnMaterial.SetColor("_OutlineColor", Color.Lerp(palette.YarnOutline, palette.YarnMain, 0.20f));
-                    _yarnMaterial.SetColor("_StitchColor", Color.Lerp(palette.YarnMain, Color.white, 0.72f));
-                    _yarnMaterial.SetFloat("_DashFreq", 3.6f);
+                    _yarnMaterial.SetColor(PropYarnColor, Color.Lerp(palette.YarnMain, Color.white, 0.10f));
+                    _yarnMaterial.SetColor(PropOutlineColor, Color.Lerp(palette.YarnOutline, palette.YarnMain, 0.20f));
+                    _yarnMaterial.SetColor(PropStitchColor, Color.Lerp(palette.YarnMain, Color.white, 0.72f));
+                    _yarnMaterial.SetFloat(PropDashFreq, DashFreq);
                 }
                 else
                 {
-                    _yarnMaterial.SetColor("_YarnColor", Color.Lerp(palette.YarnMain, Color.white, 0.08f));
-                    _yarnMaterial.SetColor("_ShadowColor", Color.Lerp(palette.YarnOutline, new Color(0.16f, 0.07f, 0.14f, 1f), 0.22f));
-                    _yarnMaterial.SetColor("_HighlightColor", Color.Lerp(palette.YarnMain, Color.white, 0.72f));
-                    _yarnMaterial.SetColor("_OutlineColor", Color.Lerp(palette.YarnOutline, new Color(0.18f, 0.11f, 0.10f, 1f), 0.28f));
-                    _yarnMaterial.SetFloat("_TwistFreq", 3.1f);
+                    _yarnMaterial.SetColor(PropYarnColor, Color.Lerp(palette.YarnMain, Color.white, 0.08f));
+                    _yarnMaterial.SetColor(PropShadowColor, Color.Lerp(palette.YarnOutline, new Color(0.16f, 0.07f, 0.14f, 1f), 0.22f));
+                    _yarnMaterial.SetColor(PropHighlightColor, Color.Lerp(palette.YarnMain, Color.white, 0.72f));
+                    _yarnMaterial.SetColor(PropOutlineColor, Color.Lerp(palette.YarnOutline, new Color(0.18f, 0.11f, 0.10f, 1f), 0.28f));
+                    _yarnMaterial.SetFloat(PropTwistFreq, TwistFreq);
                 }
 
-                _yarnMaterial.SetFloat("_HoverGlow", 0f);
-                _yarnMaterial.SetFloat("_Alpha", 1f);
+                _yarnMaterial.SetFloat(PropHoverGlow, 0f);
+                _yarnMaterial.SetFloat(PropAlpha, 1f);
             }
             else
             {
+                if (_yarnMaterial == null || _usingCustomShader)
+                {
+                    if (_yarnMaterial != null) Destroy(_yarnMaterial);
+                    _yarnMaterial = new Material(_cachedSpriteShader);
+                }
                 _usingCustomShader = false;
-                _yarnMaterial = new Material(spriteShader);
                 _yarnMaterial.mainTexture = SpriteLibrary.YarnTexture;
                 _yarnMaterial.color = palette.YarnMain;
             }
-
-            var meshGo = new GameObject("YarnMesh");
-            meshGo.transform.SetParent(transform, false);
-            _meshFilter = meshGo.AddComponent<MeshFilter>();
-            _meshRenderer = meshGo.AddComponent<MeshRenderer>();
-            _meshRenderer.sharedMaterial = _yarnMaterial;
-            _meshRenderer.sortingOrder = baseSort + 2;
-            _meshRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            _meshRenderer.receiveShadows = false;
-
-            _ribbonMesh = new Mesh { name = $"YarnMesh_{data.id}" };
-            _ribbonMesh.MarkDynamic();
-            _meshFilter.sharedMesh = _ribbonMesh;
-
-            RebuildCurve();
         }
 
         private void BuildArcLengthLookup()
@@ -175,8 +240,8 @@ namespace UntangleCat.Visuals
             var lr = go.AddComponent<LineRenderer>();
             lr.useWorldSpace = false;
             lr.alignment = LineAlignment.TransformZ;
-            lr.numCapVertices = 10;
-            lr.numCornerVertices = 8;
+            lr.numCapVertices = 4;
+            lr.numCornerVertices = 2;
             lr.startWidth = width;
             lr.endWidth = width;
             lr.startColor = color;
@@ -197,7 +262,13 @@ namespace UntangleCat.Visuals
 
         public void SetHovered(bool hovered)
         {
-            _hoverTarget = hovered ? 1f : 0f;
+            float next = hovered ? 1f : 0f;
+            if (Mathf.Approximately(_hoverTarget, next)) return;
+            _hoverTarget = next;
+            if (_usingCustomShader && !Mathf.Approximately(_hoverCurrent, _hoverTarget))
+            {
+                enabled = true;
+            }
         }
 
         public void SetDimmed(bool dimmed)
@@ -208,27 +279,43 @@ namespace UntangleCat.Visuals
         public void PlayBlockedShake()
         {
             _shakeTimer = 0.40f;
+            enabled = true;
         }
 
         private void Update()
         {
+            bool stillAnimating = false;
+
             if (_usingCustomShader && !Mathf.Approximately(_hoverCurrent, _hoverTarget))
             {
                 _hoverCurrent = Mathf.MoveTowards(_hoverCurrent, _hoverTarget, Time.deltaTime * 8f);
-                _yarnMaterial.SetFloat("_HoverGlow", _hoverCurrent);
+                _yarnMaterial.SetFloat(PropHoverGlow, _hoverCurrent);
+                if (!Mathf.Approximately(_hoverCurrent, _hoverTarget))
+                {
+                    stillAnimating = true;
+                }
             }
 
             if (_shakeTimer > 0f)
             {
                 _shakeTimer -= Time.deltaTime;
-                float progress = Mathf.Clamp01(_shakeTimer / 0.40f);
-                float offsetX = Mathf.Sin(Time.time * 72f) * 0.11f * progress;
-                float offsetY = Mathf.Cos(Time.time * 90f) * 0.025f * progress;
-                transform.localPosition = _baseLocalPos + new Vector3(offsetX, offsetY, 0f);
-                if (_shakeTimer <= 0f)
+                if (_shakeTimer > 0f)
+                {
+                    stillAnimating = true;
+                    float progress = Mathf.Clamp01(_shakeTimer / 0.40f);
+                    float offsetX = Mathf.Sin(Time.time * 72f) * 0.11f * progress;
+                    float offsetY = Mathf.Cos(Time.time * 90f) * 0.025f * progress;
+                    transform.localPosition = new Vector3(_baseLocalPos.x + offsetX, _baseLocalPos.y + offsetY, _baseLocalPos.z);
+                }
+                else
                 {
                     transform.localPosition = _baseLocalPos;
                 }
+            }
+
+            if (!stillAnimating)
+            {
+                enabled = false;
             }
         }
 
@@ -239,14 +326,28 @@ namespace UntangleCat.Visuals
             {
                 _shadowLine.positionCount = 0;
                 _ribbonMesh.Clear();
+                _lastBuiltSteps = 0;
                 return;
             }
 
             int steps = Mathf.Max(8, Mathf.CeilToInt(CurveSegments * span));
+            int pointCount = steps + 1;
+
+            Vector3[] shadowBuf = ShadowPosBuffers[pointCount];
+            if (shadowBuf == null)
+            {
+                shadowBuf = new Vector3[pointCount];
+                ShadowPosBuffers[pointCount] = shadowBuf;
+            }
+
             _verts.Clear();
             _uvs.Clear();
-            _tris.Clear();
-            _shadowPoints.Clear();
+
+            bool rebuildTris = _lastBuiltSteps != steps;
+            if (rebuildTris)
+            {
+                _tris.Clear();
+            }
 
             for (int i = 0; i <= steps; i++)
             {
@@ -267,9 +368,9 @@ namespace UntangleCat.Visuals
                 _uvs.Add(new Vector2(arc, 1f));
                 _uvs.Add(new Vector2(arc, 0f));
 
-                _shadowPoints.Add(new Vector3(pos.x + ShadowOffsetX, pos.y + ShadowOffsetY, 0f));
+                shadowBuf[i] = new Vector3(pos.x + ShadowOffsetX, pos.y + ShadowOffsetY, 0f);
 
-                if (i < steps)
+                if (rebuildTris && i < steps)
                 {
                     int b = i * 2;
                     _tris.Add(b);
@@ -282,24 +383,29 @@ namespace UntangleCat.Visuals
                 }
             }
 
-            _ribbonMesh.Clear();
-            _ribbonMesh.SetVertices(_verts);
-            _ribbonMesh.SetUVs(0, _uvs);
-            _ribbonMesh.SetTriangles(_tris, 0);
+            if (rebuildTris)
+            {
+                _ribbonMesh.Clear();
+                _ribbonMesh.SetVertices(_verts);
+                _ribbonMesh.SetUVs(0, _uvs);
+                _ribbonMesh.SetTriangles(_tris, 0);
+                _lastBuiltSteps = steps;
+            }
+            else
+            {
+                _ribbonMesh.SetVertices(_verts);
+                _ribbonMesh.SetUVs(0, _uvs);
+            }
             _ribbonMesh.RecalculateBounds();
 
-            _shadowLine.positionCount = _shadowPoints.Count;
-            for (int i = 0; i < _shadowPoints.Count; i++)
-            {
-                _shadowLine.SetPosition(i, _shadowPoints[i]);
-            }
+            _shadowLine.positionCount = pointCount;
+            _shadowLine.SetPositions(shadowBuf);
         }
 
         private void OnDestroy()
         {
             if (_ribbonMesh != null) Destroy(_ribbonMesh);
             if (_yarnMaterial != null) Destroy(_yarnMaterial);
-            if (_shadowMaterial != null) Destroy(_shadowMaterial);
         }
     }
 }

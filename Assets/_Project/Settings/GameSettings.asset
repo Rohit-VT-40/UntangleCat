@@ -1,0 +1,129 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1597e71b201c4e90adbfdad1e1dcc0dc, type: 3}
+  m_Name: GameSettings
+  m_EditorClassIdentifier: Assembly-CSharp::UntangleCat.Data.GameSettings
+  targetFrameRate: 60
+  vSyncCount: 0
+  screenOrientation: 1
+  defaultMaxLives: 3
+  threeStarMaxMistakes: 0
+  twoStarMaxMistakes: 1
+  stageWinModalDelay: 0.45
+  outOfLivesModalDelay: 0.32
+  blockedToastMessage: Bonk! Another kitty is sitting on that yarn!
+  tapHitRadius: 0.48
+  slideDuration: 0.46
+  defaultZoom: 1
+  maxZoom: 2.4
+  doubleTapZoom: 1.85
+  yarnRenderStyle: 0
+  yarnHalfWidth: 0.098
+  yarnShadowWidth: 0.195
+  yarnShadowOffset: {x: 0.04, y: -0.06}
+  yarnShadowColor: {r: 0.22, g: 0.14, b: 0.09, a: 0.12}
+  stitchedDashFrequency: 3.6
+  twistedFrequency: 3.1
+  yarnPalettes:
+  - Name: Tangerine
+    YarnMain: {r: 0.960784, g: 0.619608, b: 0.043137, a: 1}
+    YarnOutline: {r: 0.705882, g: 0.32549, b: 0.035294, a: 1}
+    CatFur: {r: 0.984314, g: 0.74902, b: 0.141176, a: 1}
+    CatAccent: {r: 0.992157, g: 0.901961, b: 0.541176, a: 1}
+  - Name: Aqua
+    YarnMain: {r: 0.023529, g: 0.713725, b: 0.831373, a: 1}
+    YarnOutline: {r: 0.054902, g: 0.454902, b: 0.564706, a: 1}
+    CatFur: {r: 0.133333, g: 0.827451, b: 0.933333, a: 1}
+    CatAccent: {r: 0.811765, g: 0.980392, b: 0.996078, a: 1}
+  - Name: Berry
+    YarnMain: {r: 0.92549, g: 0.282353, b: 0.6, a: 1}
+    YarnOutline: {r: 0.615686, g: 0.090196, b: 0.301961, a: 1}
+    CatFur: {r: 0.956863, g: 0.447059, b: 0.713725, a: 1}
+    CatAccent: {r: 0.988235, g: 0.905882, b: 0.952941, a: 1}
+  - Name: Grape
+    YarnMain: {r: 0.545098, g: 0.360784, b: 0.964706, a: 1}
+    YarnOutline: {r: 0.356863, g: 0.129412, b: 0.713725, a: 1}
+    CatFur: {r: 0.654902, g: 0.545098, b: 0.980392, a: 1}
+    CatAccent: {r: 0.929412, g: 0.913725, b: 0.996078, a: 1}
+  - Name: Coral
+    YarnMain: {r: 0.956863, g: 0.247059, b: 0.368627, a: 1}
+    YarnOutline: {r: 0.623529, g: 0.070588, b: 0.223529, a: 1}
+    CatFur: {r: 0.984314, g: 0.443137, b: 0.521569, a: 1}
+    CatAccent: {r: 1, g: 0.894118, b: 0.901961, a: 1}
+  - Name: Mint
+    YarnMain: {r: 0.062745, g: 0.72549, b: 0.505882, a: 1}
+    YarnOutline: {r: 0.015686, g: 0.470588, b: 0.341176, a: 1}
+    CatFur: {r: 0.203922, g: 0.827451, b: 0.6, a: 1}
+    CatAccent: {r: 0.819608, g: 0.980392, b: 0.898039, a: 1}
+  - Name: SkyBlue
+    YarnMain: {r: 0.231373, g: 0.509804, b: 0.964706, a: 1}
+    YarnOutline: {r: 0.113725, g: 0.305882, b: 0.847059, a: 1}
+    CatFur: {r: 0.376471, g: 0.647059, b: 0.980392, a: 1}
+    CatAccent: {r: 0.858824, g: 0.917647, b: 0.996078, a: 1}
+  - Name: Peach
+    YarnMain: {r: 0.984314, g: 0.572549, b: 0.235294, a: 1}
+    YarnOutline: {r: 0.760784, g: 0.254902, b: 0.047059, a: 1}
+    CatFur: {r: 0.992157, g: 0.729412, b: 0.454902, a: 1}
+    CatAccent: {r: 1, g: 0.929412, b: 0.835294, a: 1}
+  - Name: Plum
+    YarnMain: {r: 0.752941, g: 0.14902, b: 0.827451, a: 1}
+    YarnOutline: {r: 0.52549, g: 0.098039, b: 0.560784, a: 1}
+    CatFur: {r: 0.909804, g: 0.47451, b: 0.976471, a: 1}
+    CatAccent: {r: 0.980392, g: 0.909804, b: 1, a: 1}
+  - Name: Lime
+    YarnMain: {r: 0.517647, g: 0.8, b: 0.086275, a: 1}
+    YarnOutline: {r: 0.301961, g: 0.486275, b: 0.058824, a: 1}
+    CatFur: {r: 0.639216, g: 0.901961, b: 0.207843, a: 1}
+    CatAccent: {r: 0.92549, g: 0.988235, b: 0.796078, a: 1}
+  catBaseScale: 0.78
+  catHeadBaseColor: {r: 1, g: 0.992, b: 0.976, a: 1}
+  catShadowColor: {r: 0.22, g: 0.14, b: 0.08, a: 0.16}
+  hintHaloColor: {r: 1, g: 0.58, b: 0.08, a: 0.95}
+  hoverHaloColor: {r: 1, g: 0.72, b: 0.14, a: 0.82}
+  blockerPulseColor: {r: 0.96, g: 0.25, b: 0.34, a: 0.95}
+  woodTilesPerScreenHeight: 1.6
+  matPadding: {x: 1.65, y: 1.65}
+  matPawTint: {r: 0.8, g: 0.67, b: 0.55, a: 0.44}
+  starGoldColor: {r: 1, g: 0.74, b: 0.1, a: 1}
+  starEmptyColor: {r: 0.84, g: 0.81, b: 0.78, a: 1}
+  heartActiveColor: {r: 1, g: 1, b: 1, a: 1}
+  heartEmptyColor: {r: 0.52, g: 0.48, b: 0.46, a: 0.45}
+  enableHaptics: 1
+  masterSfxVolume: 1
+  clearSfxVolume: 0.72
+  blockedSfxVolume: 0.55
+  clickSfxVolume: 0.45
+  winSfxVolume: 0.75
+  starSfxVolume: 0.58
+  failSfxVolume: 0.6
+  tabletopSprites: {fileID: 11400000, guid: 43ff6acc021a3de4f972632035ed1f7d, type: 2}
+  stitchedYarnShader: {fileID: 4800000, guid: e99beab668d76d4448cd822114dca5b9, type: 3}
+  twistedYarnShader: {fileID: 4800000, guid: 1db887d2c3b58ce44994a9368d376cb0, type: 3}
+  spriteUnlitShader: {fileID: 4800000, guid: 13c02b14c4d048fa9653293d54f6e0e1, type: 3}
+  yarnFallbackTexture: {fileID: 2800000, guid: f3c00001000140008000000000000011, type: 3}
+  catBase: {fileID: 21300000, guid: f2b00001000140008000000000000004, type: 3}
+  catOutlineRing: {fileID: 21300000, guid: f2b00001000140008000000000000005, type: 3}
+  catFaceOverlay: {fileID: 21300000, guid: f2b00001000140008000000000000006, type: 3}
+  catEyesOpen: {fileID: 21300000, guid: f3c00001000140008000000000000001, type: 3}
+  catEyesBlink: {fileID: 21300000, guid: f3c00001000140008000000000000002, type: 3}
+  catEyesHappy: {fileID: 21300000, guid: f3c00001000140008000000000000003, type: 3}
+  catEyesDizzy: {fileID: 21300000, guid: f2b00001000140008000000000000007, type: 3}
+  catMarkings:
+  - {fileID: 21300000, guid: f3c00001000140008000000000000004, type: 3}
+  - {fileID: 21300000, guid: f3c00001000140008000000000000005, type: 3}
+  - {fileID: 21300000, guid: f3c00001000140008000000000000006, type: 3}
+  - {fileID: 21300000, guid: f3c00001000140008000000000000007, type: 3}
+  softShadow: {fileID: 21300000, guid: f3c00001000140008000000000000008, type: 3}
+  haloRing: {fileID: 21300000, guid: f3c00001000140008000000000000009, type: 3}
+  starFilled: {fileID: 21300000, guid: f2b00001000140008000000000000002, type: 3}
+  heartFilled: {fileID: 21300000, guid: f2b00001000140008000000000000003, type: 3}
+  sparkle: {fileID: 21300000, guid: f3c00001000140008000000000000010, type: 3}

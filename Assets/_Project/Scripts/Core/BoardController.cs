@@ -19,19 +19,26 @@ namespace UntangleCat.Core
     public class BoardController : MonoBehaviour
     {
         public const float GridStep = 0.80f;
-        private const float TapHitRadius = 0.48f;
-        private const float SlideDuration = 0.46f;
-        private const float DefaultZoom = 1.0f;
-        private const float MaxZoom = 2.4f;
-        private const float DoubleTapZoom = 1.85f;
         private const float ReferenceHalfWidth = 3.55f;
         private const float ReferenceHalfHeight = 4.60f;
         private const float DoubleTapMaxDelay = 0.32f;
         private const float DoubleTapMaxDistPx = 56f;
+        private const float DoubleTapMaxDistSq = DoubleTapMaxDistPx * DoubleTapMaxDistPx;
         private const float DragThresholdPx = 14f;
+        private const float DragThresholdSq = DragThresholdPx * DragThresholdPx;
+
+        private float TapHitRadius => _settings != null ? _settings.tapHitRadius : 0.48f;
+        private float SlideDuration => _settings != null ? _settings.slideDuration : 0.46f;
+        private float DefaultZoom => _settings != null ? _settings.defaultZoom : 1.0f;
+        private float MaxZoom => _settings != null ? _settings.maxZoom : 2.4f;
+        private float DoubleTapZoom => _settings != null ? _settings.doubleTapZoom : 1.85f;
+
+        private static readonly WaitForSeconds BonkImpactWait = new WaitForSeconds(0.05f);
+        private static readonly WaitForSeconds ClearStartWait = new WaitForSeconds(0.06f);
 
         private class StrandInstance
         {
+            public GameObject Holder;
             public YarnStrandData Data;
             public YarnView Yarn;
             public CatNodeView CatStart;
@@ -40,15 +47,21 @@ namespace UntangleCat.Core
             public bool IsAnimating;
         }
 
-        private readonly Dictionary<int, StrandInstance> _strands = new Dictionary<int, StrandInstance>();
+        private readonly Dictionary<int, StrandInstance> _strands = new Dictionary<int, StrandInstance>(16);
+        private readonly Stack<StrandInstance> _strandPool = new Stack<StrandInstance>(16);
         private readonly HashSet<int> _clearedIds = new HashSet<int>();
-        private readonly List<CatNodeView> _allCats = new List<CatNodeView>();
-        private readonly List<RaycastResult> _uiHits = new List<RaycastResult>();
+        private readonly List<CatNodeView> _allCats = new List<CatNodeView>(32);
+        private readonly List<RaycastResult> _uiHits = new List<RaycastResult>(16);
+        private PointerEventData _cachedPointerEventData;
+        private EventSystem _cachedEventSystem;
+
+        [Header("Scene References")]
+        [SerializeField] private Camera _mainCam;
+        [SerializeField] private TabletopBackground _tabletop;
+        [SerializeField] private Transform _boardRoot;
 
         private LevelData _currentLevel;
-        private Transform _boardRoot;
-        private Camera _mainCam;
-        private TabletopBackground _tabletop;
+        private GameSettings _settings;
         private float _lastCamAspect = -1f;
         private int _hoveredStrandId = -1;
         private bool _inputLocked;
@@ -95,22 +108,27 @@ namespace UntangleCat.Core
             _panTarget = ClampPan(Vector2.zero, DefaultZoom);
         }
 
-        public void Initialize(Camera mainCam)
+        public void Initialize(Camera mainCam, GameSettings settings = null)
         {
-            _mainCam = mainCam != null ? mainCam : Camera.main;
-            BuildTabletopBackground();
+            _settings = settings;
+            if (_mainCam == null) _mainCam = mainCam != null ? mainCam : Camera.main;
 
-            var rootGo = new GameObject("BoardRoot");
-            rootGo.transform.SetParent(transform, false);
-            _boardRoot = rootGo.transform;
-        }
+            if (_tabletop == null) _tabletop = GetComponentInChildren<TabletopBackground>(true);
+            if (_tabletop == null)
+            {
+                var bgGo = new GameObject("TabletopBackground");
+                bgGo.transform.SetParent(transform, false);
+                _tabletop = bgGo.AddComponent<TabletopBackground>();
+            }
+            _tabletop.Initialize(_mainCam, _settings);
 
-        private void BuildTabletopBackground()
-        {
-            var bgGo = new GameObject("TabletopBackground");
-            bgGo.transform.SetParent(transform, false);
-            _tabletop = bgGo.AddComponent<TabletopBackground>();
-            _tabletop.Initialize(_mainCam);
+            if (_boardRoot == null) _boardRoot = transform.Find("BoardRoot");
+            if (_boardRoot == null)
+            {
+                var rootGo = new GameObject("BoardRoot");
+                rootGo.transform.SetParent(transform, false);
+                _boardRoot = rootGo.transform;
+            }
         }
 
         public void SetInputLocked(bool locked)
@@ -219,37 +237,58 @@ namespace UntangleCat.Core
 
         private void SpawnStrand(YarnStrandData data)
         {
-            var holder = new GameObject($"Strand_{data.id}");
-            holder.transform.SetParent(_boardRoot, false);
-
-            var yarnGo = new GameObject("Yarn");
-            yarnGo.transform.SetParent(holder.transform, false);
-            var yarnView = yarnGo.AddComponent<YarnView>();
-            yarnView.Initialize(data);
-
-            var catAGo = new GameObject($"Cat_{data.id}_A");
-            catAGo.transform.SetParent(holder.transform, false);
-            var catA = catAGo.AddComponent<CatNodeView>();
-            catA.Initialize(data.id, true, data.colorIndex, data.layerOrder, data.startPos);
-
-            var catBGo = new GameObject($"Cat_{data.id}_B");
-            catBGo.transform.SetParent(holder.transform, false);
-            var catB = catBGo.AddComponent<CatNodeView>();
-            catB.Initialize(data.id, false, data.colorIndex, data.layerOrder, data.endPos);
-
-            var inst = new StrandInstance
+            StrandInstance inst = null;
+            while (_strandPool.Count > 0)
             {
-                Data = data,
-                Yarn = yarnView,
-                CatStart = catA,
-                CatEnd = catB,
-                IsCleared = false,
-                IsAnimating = false
-            };
+                inst = _strandPool.Pop();
+                if (inst != null && inst.Holder != null) break;
+                inst = null;
+            }
+
+            if (inst == null)
+            {
+                var holder = new GameObject($"Strand_{data.id}");
+                holder.transform.SetParent(_boardRoot, false);
+
+                var yarnGo = new GameObject("Yarn");
+                yarnGo.transform.SetParent(holder.transform, false);
+                var yarnView = yarnGo.AddComponent<YarnView>();
+
+                var catAGo = new GameObject($"Cat_{data.id}_A");
+                catAGo.transform.SetParent(holder.transform, false);
+                var catA = catAGo.AddComponent<CatNodeView>();
+
+                var catBGo = new GameObject($"Cat_{data.id}_B");
+                catBGo.transform.SetParent(holder.transform, false);
+                var catB = catBGo.AddComponent<CatNodeView>();
+
+                inst = new StrandInstance
+                {
+                    Holder = holder,
+                    Yarn = yarnView,
+                    CatStart = catA,
+                    CatEnd = catB
+                };
+            }
+            else
+            {
+                inst.Holder.name = $"Strand_{data.id}";
+                inst.Holder.SetActive(true);
+                inst.Yarn.gameObject.SetActive(true);
+                inst.CatStart.gameObject.SetActive(true);
+                inst.CatEnd.gameObject.SetActive(true);
+            }
+
+            inst.Data = data;
+            inst.IsCleared = false;
+            inst.IsAnimating = false;
+            inst.Yarn.Initialize(data);
+            inst.CatStart.Initialize(data.id, true, data.colorIndex, data.layerOrder, data.startPos);
+            inst.CatEnd.Initialize(data.id, false, data.colorIndex, data.layerOrder, data.endPos);
 
             _strands[data.id] = inst;
-            _allCats.Add(catA);
-            _allCats.Add(catB);
+            _allCats.Add(inst.CatStart);
+            _allCats.Add(inst.CatEnd);
         }
 
         private void Update()
@@ -272,14 +311,26 @@ namespace UntangleCat.Core
 
             HandleZoomAndPanInputs();
 
-            if (Pointer.current == null || _wasPinching)
+            var pointer = Pointer.current;
+            if (pointer == null || _wasPinching)
             {
                 if (_wasPinching) SetHoveredStrand(-1);
                 return;
             }
 
-            Vector2 screenPos = Pointer.current.position.ReadValue();
-            if (!_pointerDownValid && IsPointerOverUI(screenPos))
+            bool isTouch = pointer is Touchscreen;
+            var press = pointer.press;
+            if (isTouch && !press.isPressed && !press.wasPressedThisFrame && !press.wasReleasedThisFrame)
+            {
+                _pointerDownValid = false;
+                _isPanDragging = false;
+                SetHoveredStrand(-1);
+                return;
+            }
+
+            Vector2 screenPos = pointer.position.ReadValue();
+            bool pointerOverUi = IsPointerOverUI(screenPos);
+            if (!_pointerDownValid && pointerOverUi)
             {
                 SetHoveredStrand(-1);
                 return;
@@ -287,7 +338,7 @@ namespace UntangleCat.Core
 
             if (Pointer.current.press.wasPressedThisFrame)
             {
-                if (!IsPointerOverUI(screenPos))
+                if (!pointerOverUi)
                 {
                     _pointerDownValid = true;
                     _isPanDragging = false;
@@ -299,7 +350,7 @@ namespace UntangleCat.Core
             {
                 if (CanPanAtZoom(_zoomMultiplier) || CanPanAtZoom(_zoomTarget))
                 {
-                    if (!_isPanDragging && Vector2.Distance(screenPos, _pointerDownScreenPos) > DragThresholdPx)
+                    if (!_isPanDragging && (screenPos - _pointerDownScreenPos).sqrMagnitude > DragThresholdSq)
                     {
                         _isPanDragging = true;
                         _lastEmptyTapTime = -10f;
@@ -320,7 +371,7 @@ namespace UntangleCat.Core
             }
             else if (Pointer.current.press.wasReleasedThisFrame)
             {
-                if (_pointerDownValid && !_isPanDragging && !IsPointerOverUI(screenPos))
+                if (_pointerDownValid && !_isPanDragging && !pointerOverUi)
                 {
                     HandleBoardTap(screenPos);
                 }
@@ -328,12 +379,11 @@ namespace UntangleCat.Core
                 _isPanDragging = false;
             }
 
-            bool isTouch = Pointer.current is Touchscreen;
-            if (!_isPanDragging && !IsPointerOverUI(screenPos) && (!isTouch || Pointer.current.press.isPressed))
+            if (!_isPanDragging && !pointerOverUi && (!isTouch || press.isPressed))
             {
                 UpdateHover(screenPos);
             }
-            else if (isTouch && !Pointer.current.press.isPressed)
+            else if (isTouch && !press.isPressed)
             {
                 SetHoveredStrand(-1);
             }
@@ -527,7 +577,7 @@ namespace UntangleCat.Core
             {
                 float now = Time.unscaledTime;
                 if (now - _lastEmptyTapTime <= DoubleTapMaxDelay &&
-                    Vector2.Distance(screenPos, _lastEmptyTapScreenPos) <= DoubleTapMaxDistPx)
+                    (screenPos - _lastEmptyTapScreenPos).sqrMagnitude <= DoubleTapMaxDistSq)
                 {
                     _lastEmptyTapTime = -10f;
                     float targetZoom = (_zoomTarget > 1.06f || _zoomTarget < 0.94f) ? DefaultZoom : DoubleTapZoom;
@@ -569,7 +619,9 @@ namespace UntangleCat.Core
         {
             CatNodeView best = null;
             int bestLayer = int.MinValue;
-            float bestDist = float.MaxValue;
+            float bestDistSq = float.MaxValue;
+            float hitRadius = TapHitRadius;
+            float hitRadiusSq = hitRadius * hitRadius;
 
             for (int i = 0; i < _allCats.Count; i++)
             {
@@ -581,13 +633,13 @@ namespace UntangleCat.Core
                     if (inst.IsCleared || inst.IsAnimating) continue;
                 }
 
-                float d = Vector2.Distance(boardLocalPos, cat.Position2D);
-                if (d <= TapHitRadius)
+                float dSq = (boardLocalPos - cat.Position2D).sqrMagnitude;
+                if (dSq <= hitRadiusSq)
                 {
-                    if (cat.LayerOrder > bestLayer || (cat.LayerOrder == bestLayer && d < bestDist))
+                    if (cat.LayerOrder > bestLayer || (cat.LayerOrder == bestLayer && dSq < bestDistSq))
                     {
                         bestLayer = cat.LayerOrder;
-                        bestDist = d;
+                        bestDistSq = dSq;
                         best = cat;
                     }
                 }
@@ -659,7 +711,7 @@ namespace UntangleCat.Core
 
             OnStrandBlocked?.Invoke(inst.Data.id);
 
-            yield return new WaitForSeconds(0.05f);
+            yield return BonkImpactWait;
 
             // 3. Both cats spring-bounce back together to their grid dots
             const float returnDur = 0.22f;
@@ -744,7 +796,7 @@ namespace UntangleCat.Core
             catA.SetSortingBoost(200);
             catB.SetSortingBoost(200);
 
-            yield return new WaitForSeconds(0.06f);
+            yield return ClearStartWait;
 
             Color yarnCol = YarnColorPalette.Get(inst.Data.colorIndex).YarnMain;
             float elapsed = 0f;
@@ -831,16 +883,8 @@ namespace UntangleCat.Core
 
         private void RefreshDepthVisuals()
         {
-            if (_currentLevel == null) return;
-
-            foreach (var kv in _strands)
-            {
-                StrandInstance inst = kv.Value;
-                if (inst.IsCleared || inst.IsAnimating) continue;
-
-                bool blocked = BlockingSolver.IsStrandBlocked(inst.Data.id, _currentLevel.strands, _clearedIds);
-                inst.Yarn.SetDimmed(blocked);
-            }
+            // All strands render solid and vibrant regardless of layer order;
+            // skip per-clear O(N^2) blocking checks unless dimming visuals are enabled.
         }
 
         private void FrameCameraToBoard()
@@ -891,10 +935,16 @@ namespace UntangleCat.Core
 
         private bool IsPointerOverUI(Vector2 screenPos)
         {
-            if (EventSystem.current == null) return false;
-            var ped = new PointerEventData(EventSystem.current) { position = screenPos };
+            EventSystem es = EventSystem.current;
+            if (es == null) return false;
+            if (_cachedPointerEventData == null || _cachedEventSystem != es)
+            {
+                _cachedEventSystem = es;
+                _cachedPointerEventData = new PointerEventData(es);
+            }
+            _cachedPointerEventData.position = screenPos;
             _uiHits.Clear();
-            EventSystem.current.RaycastAll(ped, _uiHits);
+            es.RaycastAll(_cachedPointerEventData, _uiHits);
             return _uiHits.Count > 0;
         }
 
@@ -902,9 +952,11 @@ namespace UntangleCat.Core
         {
             foreach (var kv in _strands)
             {
-                if (kv.Value.Yarn != null && kv.Value.Yarn.transform.parent != null)
+                StrandInstance inst = kv.Value;
+                if (inst != null && inst.Holder != null)
                 {
-                    Destroy(kv.Value.Yarn.transform.parent.gameObject);
+                    inst.Holder.SetActive(false);
+                    _strandPool.Push(inst);
                 }
             }
             _strands.Clear();

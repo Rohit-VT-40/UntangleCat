@@ -75,28 +75,39 @@ namespace UntangleCat.Core
             return length;
         }
 
-        public static float DistancePointToSegment(Vector2 p, Vector2 a, Vector2 b)
+        public static float DistancePointToSegmentSq(Vector2 p, Vector2 a, Vector2 b)
         {
             Vector2 ab = b - a;
             float lenSq = ab.sqrMagnitude;
             if (lenSq < 1e-8f)
             {
-                return Vector2.Distance(p, a);
+                return (p - a).sqrMagnitude;
             }
             float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / lenSq);
             Vector2 proj = a + ab * t;
-            return Vector2.Distance(p, proj);
+            return (p - proj).sqrMagnitude;
+        }
+
+        public static float DistancePointToSegment(Vector2 p, Vector2 a, Vector2 b)
+        {
+            return Mathf.Sqrt(DistancePointToSegmentSq(p, a, b));
+        }
+
+        public static float DistancePointToPolylineSq(Vector2 p, IReadOnlyList<Vector2> poly)
+        {
+            float minSq = float.MaxValue;
+            int last = poly.Count - 1;
+            for (int i = 0; i < last; i++)
+            {
+                float dSq = DistancePointToSegmentSq(p, poly[i], poly[i + 1]);
+                if (dSq < minSq) minSq = dSq;
+            }
+            return minSq;
         }
 
         public static float DistancePointToPolyline(Vector2 p, IReadOnlyList<Vector2> poly)
         {
-            float min = float.MaxValue;
-            for (int i = 0; i < poly.Count - 1; i++)
-            {
-                float d = DistancePointToSegment(p, poly[i], poly[i + 1]);
-                if (d < min) min = d;
-            }
-            return min;
+            return Mathf.Sqrt(DistancePointToPolylineSq(p, poly));
         }
 
         public static bool SegmentsIntersect(Vector2 a1, Vector2 a2, Vector2 b1, Vector2 b2)
@@ -123,6 +134,7 @@ namespace UntangleCat.Core
 
         public static bool PolylinesOverlap(IReadOnlyList<Vector2> polyA, IReadOnlyList<Vector2> polyB, float overlapThreshold)
         {
+            float threshSq = overlapThreshold * overlapThreshold;
             for (int i = 0; i < polyA.Count - 1; i++)
             {
                 Vector2 a1 = polyA[i];
@@ -140,8 +152,8 @@ namespace UntangleCat.Core
 
                     if (overlapThreshold > 0f)
                     {
-                        if (DistancePointToSegment(a1, b1, b2) < overlapThreshold ||
-                            DistancePointToSegment(b1, a1, a2) < overlapThreshold)
+                        if (DistancePointToSegmentSq(a1, b1, b2) < threshSq ||
+                            DistancePointToSegmentSq(b1, a1, a2) < threshSq)
                         {
                             return true;
                         }

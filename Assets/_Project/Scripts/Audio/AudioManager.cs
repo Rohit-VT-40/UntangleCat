@@ -1,5 +1,6 @@
 using UnityEngine;
 using UntangleCat.Core;
+using UntangleCat.Data;
 
 namespace UntangleCat.Audio
 {
@@ -10,6 +11,7 @@ namespace UntangleCat.Audio
     {
         private const int SampleRate = 44100;
 
+        private GameSettings _settings;
         private AudioSource _sfxSource;
         private AudioClip _popClip;
         private AudioClip _buzzClip;
@@ -19,8 +21,11 @@ namespace UntangleCat.Audio
 
         private int _comboCount;
 
-        public void Initialize()
+        private float MasterVolume => _settings != null ? _settings.masterSfxVolume : 1f;
+
+        public void Initialize(GameSettings settings = null)
         {
+            _settings = settings;
             _sfxSource = gameObject.AddComponent<AudioSource>();
             _sfxSource.playOnAwake = false;
             _sfxSource.spatialBlend = 0f;
@@ -38,7 +43,8 @@ namespace UntangleCat.Audio
         {
             if (!ProgressService.SoundEnabled || _popClip == null) return;
             _sfxSource.pitch = Mathf.Clamp(1.0f + _comboCount * 0.05f, 1.0f, 1.40f);
-            _sfxSource.PlayOneShot(_popClip, 0.72f);
+            float vol = _settings != null ? _settings.clearSfxVolume : 0.72f;
+            _sfxSource.PlayOneShot(_popClip, vol * MasterVolume);
             _comboCount++;
         }
 
@@ -47,14 +53,16 @@ namespace UntangleCat.Audio
             _comboCount = 0;
             if (!ProgressService.SoundEnabled || _buzzClip == null) return;
             _sfxSource.pitch = 1.0f;
-            _sfxSource.PlayOneShot(_buzzClip, 0.55f);
+            float vol = _settings != null ? _settings.blockedSfxVolume : 0.55f;
+            _sfxSource.PlayOneShot(_buzzClip, vol * MasterVolume);
         }
 
         public void PlayButtonClick()
         {
             if (!ProgressService.SoundEnabled || _clickClip == null) return;
             _sfxSource.pitch = Random.Range(0.96f, 1.05f);
-            _sfxSource.PlayOneShot(_clickClip, 0.45f);
+            float vol = _settings != null ? _settings.clickSfxVolume : 0.45f;
+            _sfxSource.PlayOneShot(_clickClip, vol * MasterVolume);
         }
 
         public void PlayStageWin()
@@ -62,14 +70,16 @@ namespace UntangleCat.Audio
             _comboCount = 0;
             if (!ProgressService.SoundEnabled || _winClip == null) return;
             _sfxSource.pitch = 1.0f;
-            _sfxSource.PlayOneShot(_winClip, 0.75f);
+            float vol = _settings != null ? _settings.winSfxVolume : 0.75f;
+            _sfxSource.PlayOneShot(_winClip, vol * MasterVolume);
         }
 
         public void PlayStarPop(int starIndex)
         {
             if (!ProgressService.SoundEnabled || _popClip == null) return;
             _sfxSource.pitch = 1.05f + Mathf.Clamp(starIndex, 0, 2) * 0.14f;
-            _sfxSource.PlayOneShot(_popClip, 0.58f);
+            float vol = _settings != null ? _settings.starSfxVolume : 0.58f;
+            _sfxSource.PlayOneShot(_popClip, vol * MasterVolume);
         }
 
         public void PlayOutOfLives()
@@ -77,7 +87,8 @@ namespace UntangleCat.Audio
             _comboCount = 0;
             if (!ProgressService.SoundEnabled || _failClip == null) return;
             _sfxSource.pitch = 1.0f;
-            _sfxSource.PlayOneShot(_failClip, 0.60f);
+            float vol = _settings != null ? _settings.failSfxVolume : 0.60f;
+            _sfxSource.PlayOneShot(_failClip, vol * MasterVolume);
         }
 
         private static AudioClip BuildPopClip()

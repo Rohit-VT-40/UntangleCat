@@ -1,4 +1,5 @@
 using UnityEngine;
+using UntangleCat.Data;
 
 namespace UntangleCat.Visuals
 {
@@ -8,19 +9,27 @@ namespace UntangleCat.Visuals
     /// </summary>
     public class TabletopBackground : MonoBehaviour
     {
-        private const float WoodTilesPerScreenHeight = 1.60f; // 1.60 * 9 = 14.4 planks tall on every stage
-        private const float MatPaddingX = 1.65f;
-        private const float MatPaddingY = 1.65f;
         private const float MinMatWidth = 4.80f;
         private const float MinMatHeight = 3.55f;
 
-        private static readonly Color MatPawTint = new Color(0.80f, 0.67f, 0.55f, 0.44f);
+        private static readonly Color DefaultMatPawTint = new Color(0.80f, 0.67f, 0.55f, 0.44f);
+        private static Shader _cachedSpriteShader;
 
-        private TabletopSpriteSet _sprites;
+        private GameSettings _settings;
+        private float WoodTilesPerScreenHeight => _settings != null ? _settings.woodTilesPerScreenHeight : 1.60f;
+        private float MatPaddingX => _settings != null ? _settings.matPadding.x : 1.65f;
+        private float MatPaddingY => _settings != null ? _settings.matPadding.y : 1.65f;
+        private Color MatPawTint => _settings != null ? _settings.matPawTint : DefaultMatPawTint;
+
+        [Header("Serialized Assets")]
+        [SerializeField] private TabletopSpriteSet _sprites;
+        [SerializeField] private Shader _spriteShader;
 
         private Transform _woodTransform;
         private Mesh _woodMesh;
         private Material _woodMaterial;
+        private readonly Vector3[] _woodVerts = new Vector3[4];
+        private readonly Vector2[] _woodUvs = new Vector2[4];
         private SpriteRenderer _vignetteRenderer;
 
         private Transform _matTransform;
@@ -42,10 +51,14 @@ namespace UntangleCat.Visuals
         private Bounds _lastBounds;
         private bool _hasLayout;
 
-        public void Initialize(Camera mainCam)
+        public void Initialize(Camera mainCam, GameSettings settings = null)
         {
+            _settings = settings;
             _cam = mainCam != null ? mainCam : Camera.main;
-            _sprites = Resources.Load<TabletopSpriteSet>("TabletopSprites");
+            if (_sprites == null && _settings != null)
+                _sprites = _settings.tabletopSprites;
+            if (_sprites == null)
+                _sprites = Resources.Load<TabletopSpriteSet>("TabletopSprites");
 
             BuildWoodBackdrop();
             BuildKnittedCarpet();
@@ -101,6 +114,8 @@ namespace UntangleCat.Visuals
             ApplyPropZoomVisual(2, _yarnPink, propAlpha, fadeT, new Vector2(0.45f, 0.25f));
             ApplyPropZoomVisual(3, _yarnCream, propAlpha, fadeT, new Vector2(-0.45f, -0.25f));
             ApplyPropZoomVisual(4, _pawCookie, propAlpha, fadeT, new Vector2(0.45f, -0.25f));
+
+            enabled = _leavesTl != null && _leavesTl.enabled;
         }
 
         private void ApplyPropZoomVisual(int idx, SpriteRenderer sr, float alpha, float slideT, Vector2 pushDir)
@@ -149,10 +164,21 @@ namespace UntangleCat.Visuals
             var mf = woodGo.AddComponent<MeshFilter>();
             mf.sharedMesh = _woodMesh;
 
-            Shader spriteShader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
-            if (spriteShader == null) spriteShader = Shader.Find("Sprites/Default");
+            if (_spriteShader != null)
+            {
+                _cachedSpriteShader = _spriteShader;
+            }
+            else if (_settings != null && _settings.spriteUnlitShader != null)
+            {
+                _cachedSpriteShader = _settings.spriteUnlitShader;
+            }
+            else if (_cachedSpriteShader == null)
+            {
+                _cachedSpriteShader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
+                if (_cachedSpriteShader == null) _cachedSpriteShader = Shader.Find("Sprites/Default");
+            }
 
-            _woodMaterial = new Material(spriteShader);
+            _woodMaterial = new Material(_cachedSpriteShader);
             if (_sprites != null && _sprites.woodPlanksTile != null)
             {
                 _woodMaterial.mainTexture = _sprites.woodPlanksTile.texture;
@@ -241,13 +267,11 @@ namespace UntangleCat.Visuals
             float hx = w * 0.5f;
             float hy = h * 0.5f;
 
-            _woodMesh.vertices = new[]
-            {
-                new Vector3(-hx, -hy, 0f),
-                new Vector3( hx, -hy, 0f),
-                new Vector3( hx,  hy, 0f),
-                new Vector3(-hx,  hy, 0f)
-            };
+            _woodVerts[0] = new Vector3(-hx, -hy, 0f);
+            _woodVerts[1] = new Vector3( hx, -hy, 0f);
+            _woodVerts[2] = new Vector3( hx,  hy, 0f);
+            _woodVerts[3] = new Vector3(-hx,  hy, 0f);
+            _woodMesh.vertices = _woodVerts;
 
             float tileWorldSize = (ortho * 2f) / WoodTilesPerScreenHeight;
             float uSpan = w / tileWorldSize;
@@ -257,13 +281,11 @@ namespace UntangleCat.Visuals
             float uMax = 0.5f + uSpan * 0.5f;
             float vMin = 0.5f - vSpan * 0.5f;
             float vMax = 0.5f + vSpan * 0.5f;
-            _woodMesh.uv = new[]
-            {
-                new Vector2(uMin, vMin),
-                new Vector2(uMax, vMin),
-                new Vector2(uMax, vMax),
-                new Vector2(uMin, vMax)
-            };
+            _woodUvs[0] = new Vector2(uMin, vMin);
+            _woodUvs[1] = new Vector2(uMax, vMin);
+            _woodUvs[2] = new Vector2(uMax, vMax);
+            _woodUvs[3] = new Vector2(uMin, vMax);
+            _woodMesh.uv = _woodUvs;
             _woodMesh.RecalculateBounds();
             _woodTransform.position = new Vector3(camPos.x, camPos.y, 10f);
 

@@ -4,7 +4,8 @@ using UnityEngine;
 namespace UntangleCat.Visuals
 {
     /// <summary>
-    /// Spawns lightweight star, heart, and sparkle particle bursts when yarn pairs clear or a stage finishes.
+    /// Spawns lightweight, object-pooled star, heart, and sparkle particle bursts when yarn pairs clear or a stage finishes.
+    /// Zero per-burst GameObject allocations once warmed.
     /// </summary>
     public class ConfettiBurst : MonoBehaviour
     {
@@ -25,49 +26,122 @@ namespace UntangleCat.Visuals
             public Color BaseColor;
         }
 
-        private readonly List<ParticleItem> _items = new List<ParticleItem>();
+        private static readonly Color[] VictoryColors =
+        {
+            new Color(1f, 0.74f, 0.12f),
+            new Color(0.95f, 0.35f, 0.58f),
+            new Color(0.15f, 0.78f, 0.88f),
+            new Color(0.56f, 0.38f, 0.96f),
+            new Color(0.20f, 0.82f, 0.52f)
+        };
+
+        private static readonly Stack<ConfettiBurst> BurstPool = new Stack<ConfettiBurst>(16);
+        private static readonly Stack<SpriteRenderer> RendererPool = new Stack<SpriteRenderer>(128);
+        private static readonly Stack<ParticleItem> ItemPool = new Stack<ParticleItem>(128);
+
+        private readonly List<ParticleItem> _items = new List<ParticleItem>(32);
 
         public static void SpawnPairClearBurst(Vector2 worldPos, Color yarnColor, Transform parent = null)
         {
-            var go = new GameObject("PairClearBurst");
-            if (parent != null) go.transform.SetParent(parent, false);
-            go.transform.position = new Vector3(worldPos.x, worldPos.y, 0f);
-            var burst = go.AddComponent<ConfettiBurst>();
+            var burst = RentBurst(worldPos, parent);
             burst.EmitPairConnectCelebration(yarnColor);
         }
 
         public static void SpawnTrailSparkle(Vector2 worldPos, Color yarnColor, Transform parent = null)
         {
-            var go = new GameObject("TrailSparkle");
-            if (parent != null) go.transform.SetParent(parent, false);
-            go.transform.position = new Vector3(worldPos.x, worldPos.y, 0f);
-            var burst = go.AddComponent<ConfettiBurst>();
+            var burst = RentBurst(worldPos, parent);
             burst.Emit(4, Color.Lerp(yarnColor, Color.white, 0.35f), 0.90f, 0.32f, rainbow: false, gravity: -0.45f, minScale: 0.09f, maxScale: 0.18f);
         }
 
         public static void SpawnBonkRing(Vector2 worldPos, Transform parent = null)
         {
-            var go = new GameObject("BonkImpactRing");
-            if (parent != null) go.transform.SetParent(parent, false);
-            go.transform.position = new Vector3(worldPos.x, worldPos.y, 0f);
-            var burst = go.AddComponent<ConfettiBurst>();
+            var burst = RentBurst(worldPos, parent);
             burst.EmitBonkRing();
         }
 
         public static void SpawnVictoryBurst(Vector2 worldPos, Transform parent = null)
         {
-            var go = new GameObject("VictoryBurst");
-            if (parent != null) go.transform.SetParent(parent, false);
-            go.transform.position = new Vector3(worldPos.x, worldPos.y, 0f);
-            var burst = go.AddComponent<ConfettiBurst>();
+            var burst = RentBurst(worldPos, parent);
             burst.Emit(30, new Color(1f, 0.72f, 0.15f, 1f), 4.2f, 0.95f, rainbow: true);
+        }
+
+        private static ConfettiBurst RentBurst(Vector2 worldPos, Transform parent)
+        {
+            ConfettiBurst burst = null;
+            while (BurstPool.Count > 0)
+            {
+                burst = BurstPool.Pop();
+                if (burst != null) break;
+            }
+
+            if (burst == null)
+            {
+                var go = new GameObject("ConfettiBurst");
+                burst = go.AddComponent<ConfettiBurst>();
+            }
+
+            Transform tr = burst.transform;
+            if (tr.parent != parent)
+            {
+                tr.SetParent(parent, false);
+            }
+            tr.position = new Vector3(worldPos.x, worldPos.y, 0f);
+            burst.gameObject.SetActive(true);
+            return burst;
+        }
+
+        private SpriteRenderer RentRenderer(Transform parent)
+        {
+            SpriteRenderer sr = null;
+            while (RendererPool.Count > 0)
+            {
+                sr = RendererPool.Pop();
+                if (sr != null) break;
+            }
+
+            if (sr == null)
+            {
+                var go = new GameObject("P");
+                sr = go.AddComponent<SpriteRenderer>();
+            }
+
+            Transform tr = sr.transform;
+            if (tr.parent != parent)
+            {
+                tr.SetParent(parent, false);
+            }
+            tr.localPosition = Vector3.zero;
+            tr.localRotation = Quaternion.identity;
+            sr.gameObject.SetActive(true);
+            return sr;
+        }
+
+        private static ParticleItem RentItem()
+        {
+            return ItemPool.Count > 0 ? ItemPool.Pop() : new ParticleItem();
+        }
+
+        private void ReturnAllItemsToPool()
+        {
+            for (int i = 0; i < _items.Count; i++)
+            {
+                ParticleItem item = _items[i];
+                if (item.Sr != null)
+                {
+                    item.Sr.gameObject.SetActive(false);
+                    RendererPool.Push(item.Sr);
+                }
+                item.Tr = null;
+                item.Sr = null;
+                ItemPool.Push(item);
+            }
+            _items.Clear();
         }
 
         private void EmitPairConnectCelebration(Color yarnColor)
         {
             // 1. Soft glowing flash at the connection midpoint
             SpawnExpandingSprite(
-                "GlowFlash",
                 SpriteLibrary.SoftShadow,
                 Color.Lerp(yarnColor, Color.white, 0.72f),
                 655,
@@ -77,7 +151,6 @@ namespace UntangleCat.Visuals
 
             // 2. Dual expanding celebration rings (yarn tint + warm cream/gold accent)
             SpawnExpandingSprite(
-                "ConnectRingOuter",
                 SpriteLibrary.HaloRing,
                 Color.Lerp(yarnColor, Color.white, 0.18f),
                 660,
@@ -86,7 +159,6 @@ namespace UntangleCat.Visuals
                 0.48f);
 
             SpawnExpandingSprite(
-                "ConnectRingInner",
                 SpriteLibrary.HaloRing,
                 new Color(1.0f, 0.92f, 0.62f, 0.95f),
                 662,
@@ -101,32 +173,30 @@ namespace UntangleCat.Visuals
             Emit(14, yarnColor, 3.1f, 0.78f, rainbow: false, gravity: -1.65f, upwardBias: 0.85f, minScale: 0.20f, maxScale: 0.35f, forceSparkles: false, popCurve: true);
         }
 
-        private void SpawnExpandingSprite(string objName, Sprite sprite, Color col, int sortOrder, float startScale, float endScale, float duration)
+        private void SpawnExpandingSprite(Sprite sprite, Color col, int sortOrder, float startScale, float endScale, float duration)
         {
-            var go = new GameObject(objName);
-            go.transform.SetParent(transform, false);
-            var sr = go.AddComponent<SpriteRenderer>();
+            SpriteRenderer sr = RentRenderer(transform);
+            Transform tr = sr.transform;
             sr.sprite = sprite;
             sr.sortingOrder = sortOrder;
             sr.color = col;
-            go.transform.localScale = Vector3.one * startScale;
+            tr.localScale = new Vector3(startScale, startScale, 1f);
 
-            _items.Add(new ParticleItem
-            {
-                Tr = go.transform,
-                Sr = sr,
-                Velocity = Vector2.zero,
-                AngularVel = 0f,
-                Age = 0f,
-                Lifetime = duration,
-                StartScale = startScale,
-                EndScale = endScale,
-                Gravity = 0f,
-                DragBase = 1f,
-                IsRing = true,
-                PopCurve = false,
-                BaseColor = col
-            });
+            ParticleItem item = RentItem();
+            item.Tr = tr;
+            item.Sr = sr;
+            item.Velocity = Vector2.zero;
+            item.AngularVel = 0f;
+            item.Age = 0f;
+            item.Lifetime = duration;
+            item.StartScale = startScale;
+            item.EndScale = endScale;
+            item.Gravity = 0f;
+            item.DragBase = 1f;
+            item.IsRing = true;
+            item.PopCurve = false;
+            item.BaseColor = col;
+            _items.Add(item);
         }
 
         private void Emit(
@@ -142,27 +212,17 @@ namespace UntangleCat.Visuals
             bool forceSparkles = false,
             bool popCurve = false)
         {
-            Color[] victoryColors =
-            {
-                new Color(1f, 0.74f, 0.12f),
-                new Color(0.95f, 0.35f, 0.58f),
-                new Color(0.15f, 0.78f, 0.88f),
-                new Color(0.56f, 0.38f, 0.96f),
-                new Color(0.20f, 0.82f, 0.52f)
-            };
-
             for (int i = 0; i < count; i++)
             {
-                var pGo = new GameObject("P");
-                pGo.transform.SetParent(transform, false);
+                SpriteRenderer sr = RentRenderer(transform);
+                Transform tr = sr.transform;
 
-                var sr = pGo.AddComponent<SpriteRenderer>();
                 int pick = forceSparkles ? (i % 2 == 0 ? 2 : 0) : (i % 3);
                 sr.sprite = pick == 0 ? SpriteLibrary.StarFilled : (pick == 1 ? SpriteLibrary.HeartFilled : SpriteLibrary.Sparkle);
                 sr.sortingOrder = 650 + (pick == 2 ? 4 : 0);
 
                 Color col = rainbow
-                    ? victoryColors[i % victoryColors.Length]
+                    ? VictoryColors[i % VictoryColors.Length]
                     : Color.Lerp(primaryColor, Color.white, (i % 3) * 0.24f);
                 if (pick == 1 && !rainbow)
                 {
@@ -179,58 +239,33 @@ namespace UntangleCat.Visuals
                 float speed = Random.Range(maxSpeed * 0.45f, maxSpeed);
                 float scale = Random.Range(minScale, maxScale);
 
-                pGo.transform.localScale = Vector3.one * scale;
+                tr.localScale = new Vector3(scale, scale, 1f);
 
                 Vector2 vel = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * speed;
                 vel.y += upwardBias;
 
-                _items.Add(new ParticleItem
-                {
-                    Tr = pGo.transform,
-                    Sr = sr,
-                    Velocity = vel,
-                    AngularVel = Random.Range(-380f, 380f),
-                    Age = 0f,
-                    Lifetime = Random.Range(duration * 0.75f, duration),
-                    StartScale = scale,
-                    EndScale = popCurve ? scale * 0.15f : scale * 0.35f,
-                    Gravity = gravity,
-                    DragBase = forceSparkles ? 0.06f : 0.12f,
-                    IsRing = false,
-                    PopCurve = popCurve,
-                    BaseColor = col
-                });
+                ParticleItem item = RentItem();
+                item.Tr = tr;
+                item.Sr = sr;
+                item.Velocity = vel;
+                item.AngularVel = Random.Range(-380f, 380f);
+                item.Age = 0f;
+                item.Lifetime = Random.Range(duration * 0.75f, duration);
+                item.StartScale = scale;
+                item.EndScale = popCurve ? scale * 0.15f : scale * 0.35f;
+                item.Gravity = gravity;
+                item.DragBase = forceSparkles ? 0.06f : 0.12f;
+                item.IsRing = false;
+                item.PopCurve = popCurve;
+                item.BaseColor = col;
+                _items.Add(item);
             }
         }
 
         private void EmitBonkRing()
         {
-            var ringGo = new GameObject("RedRing");
-            ringGo.transform.SetParent(transform, false);
-            var sr = ringGo.AddComponent<SpriteRenderer>();
-            sr.sprite = SpriteLibrary.HaloRing;
-            sr.sortingOrder = 670;
             Color red = new Color(0.96f, 0.24f, 0.30f, 1f);
-            sr.color = red;
-            ringGo.transform.localScale = Vector3.one * 0.65f;
-
-            _items.Add(new ParticleItem
-            {
-                Tr = ringGo.transform,
-                Sr = sr,
-                Velocity = Vector2.zero,
-                AngularVel = 0f,
-                Age = 0f,
-                Lifetime = 0.42f,
-                StartScale = 0.72f,
-                EndScale = 1.38f,
-                Gravity = 0f,
-                DragBase = 1f,
-                IsRing = true,
-                PopCurve = false,
-                BaseColor = red
-            });
-
+            SpawnExpandingSprite(SpriteLibrary.HaloRing, red, 670, 0.72f, 1.38f, 0.42f);
             Emit(6, red, 1.8f, 0.32f);
         }
 
@@ -252,13 +287,16 @@ namespace UntangleCat.Visuals
                 {
                     float eased = 1f - Mathf.Pow(1f - t, 3f);
                     float scale = Mathf.Lerp(item.StartScale, item.EndScale, eased);
-                    item.Tr.localScale = Vector3.one * scale;
+                    item.Tr.localScale = new Vector3(scale, scale, 1f);
                 }
                 else
                 {
                     item.Velocity *= Mathf.Pow(item.DragBase, dt);
                     item.Velocity.y += item.Gravity * dt;
-                    item.Tr.localPosition += new Vector3(item.Velocity.x, item.Velocity.y, 0f) * dt;
+                    Vector3 pos = item.Tr.localPosition;
+                    pos.x += item.Velocity.x * dt;
+                    pos.y += item.Velocity.y * dt;
+                    item.Tr.localPosition = pos;
                     item.Tr.Rotate(0f, 0f, item.AngularVel * dt);
 
                     float scale;
@@ -272,7 +310,7 @@ namespace UntangleCat.Visuals
                     {
                         scale = Mathf.Lerp(item.StartScale, item.EndScale, t);
                     }
-                    item.Tr.localScale = Vector3.one * scale;
+                    item.Tr.localScale = new Vector3(scale, scale, 1f);
                 }
 
                 Color c = item.BaseColor;
@@ -282,8 +320,15 @@ namespace UntangleCat.Visuals
 
             if (!anyAlive)
             {
-                Destroy(gameObject);
+                ReturnAllItemsToPool();
+                gameObject.SetActive(false);
+                BurstPool.Push(this);
             }
+        }
+
+        private void OnDestroy()
+        {
+            ReturnAllItemsToPool();
         }
     }
 }

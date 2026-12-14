@@ -1,8 +1,5 @@
 using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.EventSystems;
-using UnityEngine.InputSystem.UI;
 using UntangleCat.Audio;
 using UntangleCat.Data;
 using UntangleCat.UI;
@@ -10,74 +7,44 @@ using UntangleCat.Visuals;
 
 namespace UntangleCat.Core
 {
+    public enum GameState
+    {
+        Home,
+        Playing,
+        StageWon,
+        OutOfLives
+    }
+
     /// <summary>
-    /// Central coordinator for UntangleCat gameplay, lives, undo history, hints, stage transitions, and persistence.
-    /// Automatically bootstraps the scene on Play if no GameManager exists yet.
+    /// Central coordinator for UntangleCat gameplay, lives, hints, stage transitions, and persistence.
+    /// Configured via serialized scene references in MainScene.
     /// </summary>
     public class GameManager : MonoBehaviour
     {
         public static GameManager Instance { get; private set; }
         public static int CurrentStageStatic => Instance != null ? Instance._currentStage : 1;
 
-        private BoardController _board;
-        private GameHUDController _hud;
-        private AudioManager _audio;
-        private HapticsManager _haptics;
+        private WaitForSeconds _stageWinModalWait;
+        private WaitForSeconds _outOfLivesModalWait;
 
-        private readonly Stack<int> _undoStack = new Stack<int>();
+        [Header("Scene References")]
+        [SerializeField] private GameSettings _settings;
+        [SerializeField] private Camera _mainCamera;
+        [SerializeField] private BoardController _board;
+        [SerializeField] private GameHUDController _hud;
+        [SerializeField] private AudioManager _audio;
+        [SerializeField] private HapticsManager _haptics;
+
         private LevelData _currentLevel;
         private int _currentStage = 1;
         private int _lives;
         private int _currentMaxLives = 3;
         private int _mistakes;
         private int _moves;
-        private bool _roundEnded;
+        private bool _started;
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void AutoBootstrap()
-        {
-            if (FindFirstObjectByType<GameManager>() != null) return;
-
-            EnsureCamera();
-            EnsureEventSystem();
-
-            var gmGo = new GameObject("UntangleCat_GameManager");
-            var gm = gmGo.AddComponent<GameManager>();
-            gm.SetupAndStart();
-        }
-
-        private static void EnsureCamera()
-        {
-            Camera cam = Camera.main;
-            if (cam == null)
-            {
-                var camGo = new GameObject("Main Camera");
-                camGo.tag = "MainCamera";
-                cam = camGo.AddComponent<Camera>();
-                camGo.AddComponent<AudioListener>();
-            }
-            cam.orthographic = true;
-            cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(0.83f, 0.54f, 0.27f, 1f);
-            cam.transform.position = new Vector3(0f, 0f, -10f);
-        }
-
-        private static void EnsureEventSystem()
-        {
-            EventSystem es = FindFirstObjectByType<EventSystem>();
-            if (es == null)
-            {
-                var esGo = new GameObject("EventSystem");
-                es = esGo.AddComponent<EventSystem>();
-            }
-
-            if (es.GetComponent<InputSystemUIInputModule>() == null)
-            {
-                var legacy = es.GetComponent<StandaloneInputModule>();
-                if (legacy != null) Destroy(legacy);
-                es.gameObject.AddComponent<InputSystemUIInputModule>();
-            }
-        }
+        public GameSettings Settings => _settings;
+        public GameState State { get; private set; } = GameState.Home;
 
         private void Awake()
         {
@@ -89,34 +56,63 @@ namespace UntangleCat.Core
             Instance = this;
         }
 
+        private void Start()
+        {
+            SetupAndStart();
+        }
+
         public void SetupAndStart()
         {
-            Application.targetFrameRate = 60;
-            Screen.orientation = ScreenOrientation.Portrait;
+            if (_started) return;
+            _started = true;
 
-            Camera mainCam = Camera.main;
+            if (_settings == null)
+            {
+                _settings = ScriptableObject.CreateInstance<GameSettings>();
+            }
+            _settings.ApplyPlatformSettings();
+            _stageWinModalWait = new WaitForSeconds(_settings.stageWinModalDelay);
+            _outOfLivesModalWait = new WaitForSeconds(_settings.outOfLivesModalDelay);
 
-            var audioGo = new GameObject("AudioManager");
-            audioGo.transform.SetParent(transform, false);
-            _audio = audioGo.AddComponent<AudioManager>();
-            _audio.Initialize();
+            Camera mainCam = _mainCamera != null ? _mainCamera : Camera.main;
 
-            var hapticsGo = new GameObject("HapticsManager");
-            hapticsGo.transform.SetParent(transform, false);
-            _haptics = hapticsGo.AddComponent<HapticsManager>();
+            if (_audio == null) _audio = GetComponentInChildren<AudioManager>(true);
+            if (_audio == null)
+            {
+                var audioGo = new GameObject("AudioManager");
+                audioGo.transform.SetParent(transform, false);
+                _audio = audioGo.AddComponent<AudioManager>();
+            }
+            _audio.Initialize(_settings);
+
+            if (_haptics == null) _haptics = GetComponentInChildren<HapticsManager>(true);
+            if (_haptics == null)
+            {
+                var hapticsGo = new GameObject("HapticsManager");
+                hapticsGo.transform.SetParent(transform, false);
+                _haptics = hapticsGo.AddComponent<HapticsManager>();
+            }
             _haptics.Initialize();
 
-            var boardGo = new GameObject("BoardController");
-            boardGo.transform.SetParent(transform, false);
-            _board = boardGo.AddComponent<BoardController>();
-            _board.Initialize(mainCam);
+            if (_board == null) _board = GetComponentInChildren<BoardController>(true);
+            if (_board == null)
+            {
+                var boardGo = new GameObject("BoardController");
+                boardGo.transform.SetParent(transform, false);
+                _board = boardGo.AddComponent<BoardController>();
+            }
+            _board.Initialize(mainCam, _settings);
             _board.OnStrandCleared += HandleStrandCleared;
             _board.OnStrandBlocked += HandleStrandBlocked;
 
-            var hudGo = new GameObject("GameHUDController");
-            hudGo.transform.SetParent(transform, false);
-            _hud = hudGo.AddComponent<GameHUDController>();
-            _hud.Initialize(mainCam);
+            if (_hud == null) _hud = GetComponentInChildren<GameHUDController>(true);
+            if (_hud == null)
+            {
+                var hudGo = new GameObject("GameHUDController");
+                hudGo.transform.SetParent(transform, false);
+                _hud = hudGo.AddComponent<GameHUDController>();
+            }
+            _hud.Initialize(mainCam, _settings);
             _hud.OnPrevClicked += HandlePrev;
             _hud.OnHintClicked += HandleHint;
             _hud.OnNextClicked += HandleNext;
@@ -135,6 +131,7 @@ namespace UntangleCat.Core
             }
 #endif
 
+            State = GameState.Home;
             _board.SetInputLocked(true);
             _hud.ShowHomePage(true, ProgressService.HighestUnlockedStage);
         }
@@ -156,12 +153,12 @@ namespace UntangleCat.Core
             _currentStage = Mathf.Clamp(stageNumber, 1, LevelCatalog.TotalStages);
             _currentLevel = LevelCatalog.GetLevel(_currentStage);
 
-            _currentMaxLives = _hud.SceneHeartCount > 0 ? _hud.SceneHeartCount : _currentLevel.maxLives;
+            int fallbackLives = _settings != null ? _settings.defaultMaxLives : _currentLevel.maxLives;
+            _currentMaxLives = _hud.SceneHeartCount > 0 ? _hud.SceneHeartCount : fallbackLives;
             _lives = _currentMaxLives;
             _mistakes = 0;
             _moves = 0;
-            _roundEnded = false;
-            _undoStack.Clear();
+            State = GameState.Playing;
 
             _audio.ResetCombo();
             _hud.ShowOutOfLivesModal(false);
@@ -175,20 +172,21 @@ namespace UntangleCat.Core
 
         private void HandleStrandCleared(int strandId)
         {
-            if (_roundEnded) return;
+            if (State != GameState.Playing) return;
 
             _moves++;
-            _undoStack.Push(strandId);
             _audio.PlayValidClear();
             _haptics.PlayConnectClear();
 
             if (_board.RemainingCount <= 0)
             {
-                _roundEnded = true;
+                State = GameState.StageWon;
                 _board.SetInputLocked(true);
                 _hud.SetActionStates(false, false, false);
 
-                int earnedStars = _mistakes == 0 ? 3 : (_mistakes == 1 ? 2 : 1);
+                int threeMax = _settings != null ? _settings.threeStarMaxMistakes : 0;
+                int twoMax = _settings != null ? _settings.twoStarMaxMistakes : 1;
+                int earnedStars = _mistakes <= threeMax ? 3 : (_mistakes <= twoMax ? 2 : 1);
                 ProgressService.RecordStageClear(_currentStage, earnedStars);
                 StartCoroutine(StageWinSequence(earnedStars));
             }
@@ -201,7 +199,7 @@ namespace UntangleCat.Core
             Vector3 center = Camera.main != null ? Camera.main.transform.position : Vector3.zero;
             ConfettiBurst.SpawnVictoryBurst(new Vector2(center.x, center.y), transform);
 
-            yield return new WaitForSeconds(0.45f);
+            yield return _stageWinModalWait ?? (_stageWinModalWait = new WaitForSeconds(0.45f));
             _hud.ShowLevelCompleteModal(
                 true,
                 _currentStage,
@@ -219,12 +217,15 @@ namespace UntangleCat.Core
 
         private void HandleStrandBlocked(int strandId)
         {
-            if (_roundEnded) return;
+            if (State != GameState.Playing) return;
 
             _moves++;
             _audio.PlayBlockedBuzz();
             _haptics.PlayBlockedBonk();
-            _hud.ShowToast("Bonk! Another kitty is sitting on that yarn!");
+            string toast = _settings != null && !string.IsNullOrEmpty(_settings.blockedToastMessage)
+                ? _settings.blockedToastMessage
+                : "Bonk! Another kitty is sitting on that yarn!";
+            _hud.ShowToast(toast);
 
             _lives = Mathf.Max(0, _lives - 1);
             _mistakes++;
@@ -232,7 +233,7 @@ namespace UntangleCat.Core
 
             if (_lives <= 0)
             {
-                _roundEnded = true;
+                State = GameState.OutOfLives;
                 _board.SetInputLocked(true);
                 _hud.SetActionStates(false, false, false);
                 StartCoroutine(OutOfLivesSequence());
@@ -241,7 +242,7 @@ namespace UntangleCat.Core
 
         private IEnumerator OutOfLivesSequence()
         {
-            yield return new WaitForSeconds(0.32f);
+            yield return _outOfLivesModalWait ?? (_outOfLivesModalWait = new WaitForSeconds(0.32f));
             _audio.PlayOutOfLives();
             _haptics.PlayOutOfLives();
             _hud.ShowOutOfLivesModal(true);
@@ -258,7 +259,7 @@ namespace UntangleCat.Core
 
         private void HandleHint()
         {
-            if (_roundEnded || _board.IsBusy) return;
+            if (State != GameState.Playing || _board.IsBusy) return;
 
             _audio.PlayButtonClick();
             _haptics.PlayUiClick();

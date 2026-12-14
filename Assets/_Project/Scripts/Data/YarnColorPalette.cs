@@ -1,12 +1,16 @@
+using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace UntangleCat.Data
 {
     /// <summary>
     /// Cozy, high-contrast color palettes for yarn strands and their matching cat nodes.
+    /// Reads active palettes from GameSettings when configured, falling back to built-in defaults.
     /// </summary>
     public static class YarnColorPalette
     {
+        [Serializable]
         public struct PaletteEntry
         {
             public string Name;
@@ -16,7 +20,7 @@ namespace UntangleCat.Data
             public Color CatAccent;
         }
 
-        private static readonly PaletteEntry[] Entries =
+        private static readonly PaletteEntry[] DefaultEntries =
         {
             new PaletteEntry
             {
@@ -100,13 +104,32 @@ namespace UntangleCat.Data
             }
         };
 
-        public static int Count => Entries.Length;
+        private static IReadOnlyList<PaletteEntry> _overrideEntries;
+
+        public static IReadOnlyList<PaletteEntry> Defaults => DefaultEntries;
+
+        public static int Count => (_overrideEntries != null && _overrideEntries.Count > 0)
+            ? _overrideEntries.Count
+            : DefaultEntries.Length;
+
+        public static void SetActivePalettes(IReadOnlyList<PaletteEntry> palettes)
+        {
+            _overrideEntries = (palettes != null && palettes.Count > 0) ? palettes : null;
+        }
+
+        public static List<PaletteEntry> CreateDefaultList()
+        {
+            return new List<PaletteEntry>(DefaultEntries);
+        }
 
         public static PaletteEntry Get(int index)
         {
-            if (Entries.Length == 0) return default;
-            int safe = ((index % Entries.Length) + Entries.Length) % Entries.Length;
-            return Entries[safe];
+            IReadOnlyList<PaletteEntry> source = (_overrideEntries != null && _overrideEntries.Count > 0)
+                ? _overrideEntries
+                : DefaultEntries;
+            if (source.Count == 0) return default;
+            int safe = ((index % source.Count) + source.Count) % source.Count;
+            return source[safe];
         }
 
         public static Color Hex(string hex)

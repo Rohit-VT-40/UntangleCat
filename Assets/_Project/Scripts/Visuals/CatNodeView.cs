@@ -6,6 +6,7 @@ namespace UntangleCat.Visuals
     /// <summary>
     /// Visual representation of one cute cat head sitting at an endpoint of a yarn strand.
     /// Features idle breathing/blinking, selection/hint halo ring, happy slide face, and blocked shake.
+    /// Supports pooling via Initialize().
     /// </summary>
     public class CatNodeView : MonoBehaviour
     {
@@ -16,14 +17,28 @@ namespace UntangleCat.Visuals
             Dizzy
         }
 
-        private const float BaseScale = 0.78f;
+        private static readonly Color DefaultHeadBaseColor = new Color(1.0f, 0.992f, 0.976f, 1f);
+        private static readonly Color DefaultShadowColor = new Color(0.22f, 0.14f, 0.08f, 0.16f);
+        private static readonly Color DefaultHintHaloColor = new Color(1f, 0.58f, 0.08f, 0.95f);
+        private static readonly Color DefaultHoverHaloColor = new Color(1f, 0.72f, 0.14f, 0.82f);
+        private static readonly Color DefaultBlockerPulseColor = new Color(0.96f, 0.25f, 0.34f, 0.95f);
+
+        private float BaseScale => GameSettings.Active != null ? GameSettings.Active.catBaseScale : 0.78f;
+        private Color CatHeadBaseColor => GameSettings.Active != null ? GameSettings.Active.catHeadBaseColor : DefaultHeadBaseColor;
+        private Color CatShadowColor => GameSettings.Active != null ? GameSettings.Active.catShadowColor : DefaultShadowColor;
+        private Color HintHaloColor => GameSettings.Active != null ? GameSettings.Active.hintHaloColor : DefaultHintHaloColor;
+        private Color HoverHaloColor => GameSettings.Active != null ? GameSettings.Active.hoverHaloColor : DefaultHoverHaloColor;
+        private Color BlockerPulseColor => GameSettings.Active != null ? GameSettings.Active.blockerPulseColor : DefaultBlockerPulseColor;
 
         private int _strandId;
         private bool _isStartEnd;
         private int _layerOrder;
         private YarnColorPalette.PaletteEntry _palette;
+        private bool _initialized;
 
+        private Transform _cachedTransform;
         private Transform _visualRoot;
+        private Transform _haloTransform;
         private SpriteRenderer _shadowRenderer;
         private SpriteRenderer _haloRenderer;
         private SpriteRenderer _baseRenderer;
@@ -51,45 +66,82 @@ namespace UntangleCat.Visuals
         public int StrandId => _strandId;
         public bool IsStartEnd => _isStartEnd;
         public int LayerOrder => _layerOrder;
-        public Vector2 Position2D => new Vector2(transform.localPosition.x, transform.localPosition.y);
+        public Vector2 Position2D => new Vector2(_cachedTransform.localPosition.x, _cachedTransform.localPosition.y);
 
         public void Initialize(int strandId, bool isStartEnd, int colorIndex, int layerOrder, Vector2 position)
         {
+            if (_cachedTransform == null) _cachedTransform = transform;
+
             _strandId = strandId;
             _isStartEnd = isStartEnd;
             _layerOrder = layerOrder;
             _palette = YarnColorPalette.Get(colorIndex);
             _anchorPosition = new Vector3(position.x, position.y, 0f);
-            transform.localPosition = _anchorPosition;
+            _cachedTransform.localPosition = _anchorPosition;
 
             _breathPhase = Random.Range(0f, Mathf.PI * 2f);
             _blinkTimer = Random.Range(1.5f, 4.5f);
+            _isBlinking = false;
+            _expression = Expression.Normal;
+            _popTimer = 0f;
+            _appearTimer = 0f;
+            _blockerPulseTimer = 0f;
+            _shakeTimer = 0f;
+            _dizzyTimer = 0f;
+            _slideTiltDeg = 0f;
+            _mergeScale = 1f;
+            _hintActive = false;
+            _haloVisible = false;
+            _hovered = false;
 
             int baseSort = 220 + layerOrder * 10 + 3;
-
-            _visualRoot = new GameObject("VisualRoot").transform;
-            _visualRoot.SetParent(transform, false);
-            _visualRoot.localScale = Vector3.one * BaseScale;
-
-            _shadowRenderer = CreateSpriteChild("Shadow", _visualRoot, SpriteLibrary.SoftShadow, new Color(0.22f, 0.14f, 0.08f, 0.16f), baseSort);
-            _shadowRenderer.transform.localPosition = new Vector3(0.04f, -0.07f, 0f);
-            _shadowRenderer.transform.localScale = Vector3.one * 1.12f;
-
-            _haloRenderer = CreateSpriteChild("HaloRing", _visualRoot, SpriteLibrary.HaloRing, _palette.YarnMain, baseSort + 1);
-            _haloRenderer.transform.localScale = Vector3.one * 1.24f;
-            _haloRenderer.enabled = false;
-
-            _baseRenderer = CreateSpriteChild("HeadBase", _visualRoot, SpriteLibrary.CatBase, new Color(1.0f, 0.992f, 0.976f, 1f), baseSort + 2);
             int patternIdx = ((colorIndex % 4) + 4) % 4;
             Color patchCol = Color.Lerp(_palette.YarnMain, Color.white, 0.08f);
-            _markingRenderer = CreateSpriteChild("Marking", _visualRoot, SpriteLibrary.GetCatMarking(patternIdx), patchCol, baseSort + 3);
             Color outlineCol = Color.Lerp(_palette.YarnOutline, _palette.YarnMain, 0.20f);
-            _outlineRenderer = CreateSpriteChild("OutlineRing", _visualRoot, SpriteLibrary.CatOutlineRing, outlineCol, baseSort + 4);
-            _faceRenderer = CreateSpriteChild("FaceOverlay", _visualRoot, SpriteLibrary.CatFaceOverlay, Color.white, baseSort + 5);
-            _eyesRenderer = CreateSpriteChild("Eyes", _visualRoot, SpriteLibrary.CatEyesOpen, Color.white, baseSort + 6);
+
+            if (!_initialized)
+            {
+                _initialized = true;
+                _visualRoot = new GameObject("VisualRoot").transform;
+                _visualRoot.SetParent(_cachedTransform, false);
+                _visualRoot.localScale = new Vector3(BaseScale, BaseScale, BaseScale);
+
+                _shadowRenderer = CreateSpriteChild("Shadow", _visualRoot, SpriteLibrary.SoftShadow, CatShadowColor, baseSort);
+                _shadowRenderer.transform.localPosition = new Vector3(0.04f, -0.07f, 0f);
+                _shadowRenderer.transform.localScale = new Vector3(1.12f, 1.12f, 1.12f);
+
+                _haloRenderer = CreateSpriteChild("HaloRing", _visualRoot, SpriteLibrary.HaloRing, _palette.YarnMain, baseSort + 1);
+                _haloTransform = _haloRenderer.transform;
+                _haloTransform.localScale = new Vector3(1.24f, 1.24f, 1.24f);
+                _haloRenderer.enabled = false;
+
+                _baseRenderer = CreateSpriteChild("HeadBase", _visualRoot, SpriteLibrary.CatBase, CatHeadBaseColor, baseSort + 2);
+                _markingRenderer = CreateSpriteChild("Marking", _visualRoot, SpriteLibrary.GetCatMarking(patternIdx), patchCol, baseSort + 3);
+                _outlineRenderer = CreateSpriteChild("OutlineRing", _visualRoot, SpriteLibrary.CatOutlineRing, outlineCol, baseSort + 4);
+                _faceRenderer = CreateSpriteChild("FaceOverlay", _visualRoot, SpriteLibrary.CatFaceOverlay, Color.white, baseSort + 5);
+                _eyesRenderer = CreateSpriteChild("Eyes", _visualRoot, SpriteLibrary.CatEyesOpen, Color.white, baseSort + 6);
+            }
+            else
+            {
+                _visualRoot.localPosition = Vector3.zero;
+                _visualRoot.localRotation = Quaternion.identity;
+                _visualRoot.localScale = new Vector3(BaseScale, BaseScale, BaseScale);
+
+                _shadowRenderer.color = CatShadowColor;
+                _baseRenderer.color = CatHeadBaseColor;
+                _haloRenderer.color = _palette.YarnMain;
+                _haloTransform.localScale = new Vector3(1.24f, 1.24f, 1.24f);
+                _haloRenderer.enabled = false;
+
+                _markingRenderer.sprite = SpriteLibrary.GetCatMarking(patternIdx);
+                _markingRenderer.color = patchCol;
+                _outlineRenderer.color = outlineCol;
+                _eyesRenderer.sprite = SpriteLibrary.CatEyesOpen;
+                SetSortingBoost(0);
+            }
         }
 
-        private SpriteRenderer CreateSpriteChild(string childName, Transform parent, Sprite sprite, Color color, int sortingOrder)
+        private static SpriteRenderer CreateSpriteChild(string childName, Transform parent, Sprite sprite, Color color, int sortingOrder)
         {
             var go = new GameObject(childName);
             go.transform.SetParent(parent, false);
@@ -103,7 +155,7 @@ namespace UntangleCat.Visuals
         public void SetPosition(Vector2 pos)
         {
             _anchorPosition = new Vector3(pos.x, pos.y, 0f);
-            transform.localPosition = _anchorPosition;
+            _cachedTransform.localPosition = _anchorPosition;
         }
 
         public void SetSortingBoost(int extraOrder)
@@ -162,7 +214,7 @@ namespace UntangleCat.Visuals
             }
             else if (_hintActive)
             {
-                _haloRenderer.color = new Color(1f, 0.58f, 0.08f, 0.95f);
+                _haloRenderer.color = HintHaloColor;
             }
             else if (_haloVisible)
             {
@@ -170,7 +222,7 @@ namespace UntangleCat.Visuals
             }
             else // hovered
             {
-                _haloRenderer.color = new Color(1f, 0.72f, 0.14f, 0.82f);
+                _haloRenderer.color = HoverHaloColor;
             }
         }
 
@@ -194,7 +246,7 @@ namespace UntangleCat.Visuals
         {
             _blockerPulseTimer = 0.48f;
             _haloRenderer.enabled = true;
-            _haloRenderer.color = new Color(0.96f, 0.25f, 0.34f, 0.95f);
+            _haloRenderer.color = BlockerPulseColor;
         }
 
         public void PlayBlockedFeedback()
@@ -206,14 +258,17 @@ namespace UntangleCat.Visuals
 
         private void Update()
         {
+            float dt = Time.deltaTime;
+            float now = Time.time;
+
             // Idle breathing
-            float breath = 1f + Mathf.Sin(Time.time * 2.6f + _breathPhase) * 0.025f;
+            float breath = 1f + Mathf.Sin(now * 2.6f + _breathPhase) * 0.025f;
 
             // Tap pop squash-stretch
             float popScale = 1f;
             if (_popTimer > 0f)
             {
-                _popTimer -= Time.deltaTime;
+                _popTimer -= dt;
                 float t = 1f - Mathf.Clamp01(_popTimer / 0.22f);
                 popScale = 1f + Mathf.Sin(t * Mathf.PI) * 0.20f;
             }
@@ -222,7 +277,7 @@ namespace UntangleCat.Visuals
             float appearScale = 1f;
             if (_appearTimer > 0f)
             {
-                _appearTimer -= Time.deltaTime;
+                _appearTimer -= dt;
                 float t = 1f - Mathf.Clamp01(_appearTimer / 0.24f);
                 appearScale = Mathf.LerpUnclamped(0.25f, 1f, Mathf.Sin(t * Mathf.PI * 0.65f) / Mathf.Sin(Mathf.PI * 0.65f));
             }
@@ -231,15 +286,16 @@ namespace UntangleCat.Visuals
             float blockerScale = 1f;
             if (_blockerPulseTimer > 0f)
             {
-                _blockerPulseTimer -= Time.deltaTime;
+                _blockerPulseTimer -= dt;
                 float t = 1f - Mathf.Clamp01(_blockerPulseTimer / 0.48f);
-                float hop = Mathf.Sin(t * Mathf.PI * 2f);
-                blockerScale = 1f + Mathf.Abs(hop) * 0.16f;
-                transform.localPosition = _anchorPosition + new Vector3(0f, Mathf.Abs(hop) * 0.09f, 0f);
-                _haloRenderer.transform.localScale = Vector3.one * (1.26f + Mathf.Abs(hop) * 0.16f);
+                float absHop = Mathf.Abs(Mathf.Sin(t * Mathf.PI * 2f));
+                blockerScale = 1f + absHop * 0.16f;
+                _cachedTransform.localPosition = new Vector3(_anchorPosition.x, _anchorPosition.y + absHop * 0.09f, _anchorPosition.z);
+                float hs = 1.26f + absHop * 0.16f;
+                _haloTransform.localScale = new Vector3(hs, hs, hs);
                 if (_blockerPulseTimer <= 0f)
                 {
-                    transform.localPosition = _anchorPosition;
+                    _cachedTransform.localPosition = _anchorPosition;
                     RefreshHaloVisual(null);
                 }
             }
@@ -248,34 +304,38 @@ namespace UntangleCat.Visuals
             float hintScale = 1f;
             if (_hintActive)
             {
-                float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 6.5f);
+                float pulse = 0.5f + 0.5f * Mathf.Sin(now * 6.5f);
                 hintScale = 1f + pulse * 0.10f;
-                _haloRenderer.transform.localScale = Vector3.one * (1.22f + pulse * 0.18f);
+                float hs = 1.22f + pulse * 0.18f;
+                _haloTransform.localScale = new Vector3(hs, hs, hs);
                 Color hc = _haloRenderer.color;
                 hc.a = Mathf.Lerp(0.55f, 1f, pulse);
                 _haloRenderer.color = hc;
             }
             else if (_haloVisible && _blockerPulseTimer <= 0f)
             {
-                float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 10f);
-                _haloRenderer.transform.localScale = Vector3.one * (1.22f + pulse * 0.08f);
+                float pulse = 0.5f + 0.5f * Mathf.Sin(now * 10f);
+                float hs = 1.22f + pulse * 0.08f;
+                _haloTransform.localScale = new Vector3(hs, hs, hs);
             }
             else if (_hovered && _blockerPulseTimer <= 0f)
             {
                 hintScale = 1.09f;
-                float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 5f);
-                _haloRenderer.transform.localScale = Vector3.one * (1.26f + pulse * 0.06f);
+                float pulse = 0.5f + 0.5f * Mathf.Sin(now * 5f);
+                float hs = 1.26f + pulse * 0.06f;
+                _haloTransform.localScale = new Vector3(hs, hs, hs);
             }
 
-            _visualRoot.localScale = Vector3.one * (BaseScale * breath * popScale * appearScale * blockerScale * hintScale * _mergeScale);
+            float finalScale = BaseScale * breath * popScale * appearScale * blockerScale * hintScale * _mergeScale;
+            _visualRoot.localScale = new Vector3(finalScale, finalScale, finalScale);
 
             // Blocked shake
             if (_shakeTimer > 0f)
             {
-                _shakeTimer -= Time.deltaTime;
+                _shakeTimer -= dt;
                 float p = Mathf.Clamp01(_shakeTimer / 0.42f);
-                float dx = Mathf.Sin(Time.time * 74f) * 0.14f * p;
-                float rot = Mathf.Sin(Time.time * 62f) * 14f * p;
+                float dx = Mathf.Sin(now * 74f) * 0.14f * p;
+                float rot = Mathf.Sin(now * 62f) * 14f * p;
                 _visualRoot.localPosition = new Vector3(dx, 0f, 0f);
                 _visualRoot.localRotation = Quaternion.Euler(0f, 0f, _slideTiltDeg + rot);
                 if (_shakeTimer <= 0f)
@@ -288,7 +348,7 @@ namespace UntangleCat.Visuals
             // Recover from dizzy face
             if (_dizzyTimer > 0f)
             {
-                _dizzyTimer -= Time.deltaTime;
+                _dizzyTimer -= dt;
                 if (_dizzyTimer <= 0f && _expression == Expression.Dizzy)
                 {
                     SetExpression(Expression.Normal);
@@ -298,7 +358,7 @@ namespace UntangleCat.Visuals
             // Idle blinking
             if (_expression == Expression.Normal)
             {
-                _blinkTimer -= Time.deltaTime;
+                _blinkTimer -= dt;
                 if (_blinkTimer <= 0f)
                 {
                     if (!_isBlinking)

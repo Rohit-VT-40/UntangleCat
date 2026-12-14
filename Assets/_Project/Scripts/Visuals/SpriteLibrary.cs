@@ -1,5 +1,8 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UntangleCat.Data;
+using Object = UnityEngine.Object;
 
 namespace UntangleCat.Visuals
 {
@@ -28,30 +31,59 @@ namespace UntangleCat.Visuals
         private static Texture2D _yarnTexture;
         private static Sprite _dottedBgTile;
         private static readonly List<Object> CreatedAssets = new List<Object>();
+        private static readonly Dictionary<int, Color32[]> PixelBufferCache = new Dictionary<int, Color32[]>(6);
 
-        public static Sprite CatBase => _catBase != null ? _catBase : (_catBase = BuildCatBaseSprite());
-        public static Sprite CatOutlineRing => _catOutlineRing != null ? _catOutlineRing : (_catOutlineRing = BuildCatOutlineRingSprite());
-        public static Sprite CatFaceOverlay => _catFaceOverlay != null ? _catFaceOverlay : (_catFaceOverlay = BuildCatFaceOverlaySprite());
+        private static Color32[] GetPixelBuffer(int pixelCount)
+        {
+            if (!PixelBufferCache.TryGetValue(pixelCount, out Color32[] buf))
+            {
+                buf = new Color32[pixelCount];
+                PixelBufferCache[pixelCount] = buf;
+            }
+            return buf;
+        }
+
+        private static byte ToByte(float v) => (byte)(Mathf.Clamp01(v) * 255f + 0.5f);
+
+        private static Sprite ResolveSprite(Sprite serialized, ref Sprite fallbackCache, Func<Sprite> builder)
+        {
+            if (serialized != null) return serialized;
+            return fallbackCache != null ? fallbackCache : (fallbackCache = builder());
+        }
+
+        public static Sprite CatBase => ResolveSprite(GameSettings.Active != null ? GameSettings.Active.catBase : null, ref _catBase, BuildCatBaseSprite);
+        public static Sprite CatOutlineRing => ResolveSprite(GameSettings.Active != null ? GameSettings.Active.catOutlineRing : null, ref _catOutlineRing, BuildCatOutlineRingSprite);
+        public static Sprite CatFaceOverlay => ResolveSprite(GameSettings.Active != null ? GameSettings.Active.catFaceOverlay : null, ref _catFaceOverlay, BuildCatFaceOverlaySprite);
 
         public static Sprite GetCatMarking(int patternIndex)
         {
             int idx = ((patternIndex % _catMarkings.Length) + _catMarkings.Length) % _catMarkings.Length;
+            Sprite[] arr = GameSettings.Active != null ? GameSettings.Active.catMarkings : null;
+            if (arr != null && idx < arr.Length && arr[idx] != null) return arr[idx];
             return _catMarkings[idx] != null ? _catMarkings[idx] : (_catMarkings[idx] = BuildCatMarkingSprite(idx));
         }
 
-        public static Sprite CatEyesOpen => _catEyesOpen != null ? _catEyesOpen : (_catEyesOpen = BuildCatEyesSprite(EyeStyle.Open));
-        public static Sprite CatEyesBlink => _catEyesBlink != null ? _catEyesBlink : (_catEyesBlink = BuildCatEyesSprite(EyeStyle.Blink));
-        public static Sprite CatEyesHappy => _catEyesHappy != null ? _catEyesHappy : (_catEyesHappy = BuildCatEyesSprite(EyeStyle.Happy));
-        public static Sprite CatEyesDizzy => _catEyesDizzy != null ? _catEyesDizzy : (_catEyesDizzy = BuildCatEyesSprite(EyeStyle.Dizzy));
-        public static Sprite SoftShadow => _softShadow != null ? _softShadow : (_softShadow = BuildSoftShadowSprite());
-        public static Sprite HaloRing => _haloRing != null ? _haloRing : (_haloRing = BuildHaloRingSprite());
+        public static Sprite CatEyesOpen => ResolveSprite(GameSettings.Active != null ? GameSettings.Active.catEyesOpen : null, ref _catEyesOpen, () => BuildCatEyesSprite(EyeStyle.Open));
+        public static Sprite CatEyesBlink => ResolveSprite(GameSettings.Active != null ? GameSettings.Active.catEyesBlink : null, ref _catEyesBlink, () => BuildCatEyesSprite(EyeStyle.Blink));
+        public static Sprite CatEyesHappy => ResolveSprite(GameSettings.Active != null ? GameSettings.Active.catEyesHappy : null, ref _catEyesHappy, () => BuildCatEyesSprite(EyeStyle.Happy));
+        public static Sprite CatEyesDizzy => ResolveSprite(GameSettings.Active != null ? GameSettings.Active.catEyesDizzy : null, ref _catEyesDizzy, () => BuildCatEyesSprite(EyeStyle.Dizzy));
+        public static Sprite SoftShadow => ResolveSprite(GameSettings.Active != null ? GameSettings.Active.softShadow : null, ref _softShadow, BuildSoftShadowSprite);
+        public static Sprite HaloRing => ResolveSprite(GameSettings.Active != null ? GameSettings.Active.haloRing : null, ref _haloRing, BuildHaloRingSprite);
         public static Sprite RoundedPanel => _roundedPanel != null ? _roundedPanel : (_roundedPanel = BuildRoundedRectSprite(64, 18f, false));
         public static Sprite RoundedOutline => _roundedOutline != null ? _roundedOutline : (_roundedOutline = BuildRoundedRectSprite(64, 18f, true));
-        public static Sprite StarFilled => _starFilled != null ? _starFilled : (_starFilled = BuildStarSprite());
-        public static Sprite HeartFilled => _heartFilled != null ? _heartFilled : (_heartFilled = BuildHeartSprite());
+        public static Sprite StarFilled => ResolveSprite(GameSettings.Active != null ? GameSettings.Active.starFilled : null, ref _starFilled, BuildStarSprite);
+        public static Sprite HeartFilled => ResolveSprite(GameSettings.Active != null ? GameSettings.Active.heartFilled : null, ref _heartFilled, BuildHeartSprite);
         public static Sprite LockIcon => _lockIcon != null ? _lockIcon : (_lockIcon = BuildLockSprite());
-        public static Sprite Sparkle => _sparkle != null ? _sparkle : (_sparkle = BuildSparkleSprite());
-        public static Texture2D YarnTexture => _yarnTexture != null ? _yarnTexture : (_yarnTexture = BuildYarnWeaveTexture());
+        public static Sprite Sparkle => ResolveSprite(GameSettings.Active != null ? GameSettings.Active.sparkle : null, ref _sparkle, BuildSparkleSprite);
+        public static Texture2D YarnTexture
+        {
+            get
+            {
+                Texture2D serialized = GameSettings.Active != null ? GameSettings.Active.yarnFallbackTexture : null;
+                if (serialized != null) return serialized;
+                return _yarnTexture != null ? _yarnTexture : (_yarnTexture = BuildYarnWeaveTexture());
+            }
+        }
         public static Sprite DottedBgTile => _dottedBgTile != null ? _dottedBgTile : (_dottedBgTile = BuildDottedBgTile());
 
         private enum EyeStyle { Open, Blink, Happy, Dizzy }
@@ -74,7 +106,7 @@ namespace UntangleCat.Visuals
         {
             const int size = 256;
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
-            var pixels = new Color[size * size];
+            var pixels = GetPixelBuffer(size * size);
 
             for (int y = 0; y < size; y++)
             {
@@ -86,11 +118,11 @@ namespace UntangleCat.Visuals
 
                     float aa = 0.025f;
                     float fillAlpha = SmoothStep(-0.025f + aa, -0.025f - aa, sdf);
-                    pixels[y * size + x] = new Color(1f, 1f, 1f, fillAlpha);
+                    pixels[y * size + x] = new Color32(255, 255, 255, ToByte(fillAlpha));
                 }
             }
 
-            tex.SetPixels(pixels);
+            tex.SetPixels32(pixels);
             return CreateSprite(tex, 256f);
         }
 
@@ -98,7 +130,7 @@ namespace UntangleCat.Visuals
         {
             const int size = 256;
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
-            var pixels = new Color[size * size];
+            var pixels = GetPixelBuffer(size * size);
 
             for (int y = 0; y < size; y++)
             {
@@ -114,11 +146,11 @@ namespace UntangleCat.Visuals
                                         SmoothStep(-0.052f - aa, -0.052f + aa, sdf);
                     float circleRing = SmoothStep(0.022f + aa, 0.022f - aa, circleSdf) *
                                        SmoothStep(-0.052f - aa, -0.052f + aa, circleSdf);
-                    pixels[y * size + x] = new Color(1f, 1f, 1f, Mathf.Max(headOutline, circleRing));
+                    pixels[y * size + x] = new Color32(255, 255, 255, ToByte(Mathf.Max(headOutline, circleRing)));
                 }
             }
 
-            tex.SetPixels(pixels);
+            tex.SetPixels32(pixels);
             return CreateSprite(tex, 256f);
         }
 
@@ -152,7 +184,7 @@ namespace UntangleCat.Visuals
         {
             const int size = 256;
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
-            var pixels = new Color[size * size];
+            var pixels = GetPixelBuffer(size * size);
 
             Color innerEarCol = new Color(1.0f, 0.68f, 0.76f, 0.92f);
             Color blushCol = new Color(1.0f, 0.52f, 0.62f, 0.58f);
@@ -202,7 +234,7 @@ namespace UntangleCat.Visuals
                 }
             }
 
-            tex.SetPixels(pixels);
+            tex.SetPixels32(pixels);
             return CreateSprite(tex, 256f);
         }
 
@@ -210,7 +242,7 @@ namespace UntangleCat.Visuals
         {
             const int size = 256;
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
-            var pixels = new Color[size * size];
+            var pixels = GetPixelBuffer(size * size);
 
             Color inkCol = new Color(0.20f, 0.13f, 0.12f, 1f);
 
@@ -268,7 +300,7 @@ namespace UntangleCat.Visuals
                 }
             }
 
-            tex.SetPixels(pixels);
+            tex.SetPixels32(pixels);
             return CreateSprite(tex, 256f);
         }
 
@@ -276,7 +308,7 @@ namespace UntangleCat.Visuals
         {
             const int size = 128;
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
-            var pixels = new Color[size * size];
+            var pixels = GetPixelBuffer(size * size);
 
             for (int y = 0; y < size; y++)
             {
@@ -286,11 +318,11 @@ namespace UntangleCat.Visuals
                     float nx = (x + 0.5f) / size * 2f - 1f;
                     float dist = Mathf.Sqrt(nx * nx + ny * ny);
                     float a = SmoothStep(0.95f, 0.15f, dist);
-                    pixels[y * size + x] = new Color(1f, 1f, 1f, a * a);
+                    pixels[y * size + x] = new Color32(255, 255, 255, ToByte(a * a));
                 }
             }
 
-            tex.SetPixels(pixels);
+            tex.SetPixels32(pixels);
             return CreateSprite(tex, 128f);
         }
 
@@ -298,7 +330,7 @@ namespace UntangleCat.Visuals
         {
             const int size = 192;
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
-            var pixels = new Color[size * size];
+            var pixels = GetPixelBuffer(size * size);
 
             for (int y = 0; y < size; y++)
             {
@@ -309,18 +341,18 @@ namespace UntangleCat.Visuals
                     float r = Mathf.Sqrt(nx * nx + ny * ny);
                     float d = Mathf.Abs(r - 0.80f) - 0.07f;
                     float a = SmoothStep(0.03f, -0.02f, d);
-                    pixels[y * size + x] = new Color(1f, 1f, 1f, a);
+                    pixels[y * size + x] = new Color32(255, 255, 255, ToByte(a));
                 }
             }
 
-            tex.SetPixels(pixels);
+            tex.SetPixels32(pixels);
             return CreateSprite(tex, 192f);
         }
 
         private static Sprite BuildRoundedRectSprite(int size, float radiusPx, bool outlineOnly)
         {
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
-            var pixels = new Color[size * size];
+            var pixels = GetPixelBuffer(size * size);
             float half = size * 0.5f;
             float r = Mathf.Clamp(radiusPx, 2f, half - 2f);
 
@@ -338,11 +370,11 @@ namespace UntangleCat.Visuals
                         ? SmoothStep(1.2f, -0.5f, Mathf.Abs(d + 1.5f) - 1.5f)
                         : SmoothStep(1.0f, -0.8f, d);
 
-                    pixels[y * size + x] = new Color(1f, 1f, 1f, a);
+                    pixels[y * size + x] = new Color32(255, 255, 255, ToByte(a));
                 }
             }
 
-            tex.SetPixels(pixels);
+            tex.SetPixels32(pixels);
             float b = r + 2f;
             return CreateSprite(tex, 100f, new Vector4(b, b, b, b));
         }
@@ -351,7 +383,7 @@ namespace UntangleCat.Visuals
         {
             const int size = 128;
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
-            var pixels = new Color[size * size];
+            var pixels = GetPixelBuffer(size * size);
 
             for (int y = 0; y < size; y++)
             {
@@ -361,11 +393,11 @@ namespace UntangleCat.Visuals
                     float nx = (x + 0.5f) / size * 2f - 1f;
                     float d = Star5Sdf(new Vector2(nx, ny), 0.78f, 0.44f);
                     float a = SmoothStep(0.03f, -0.03f, d);
-                    pixels[y * size + x] = new Color(1f, 1f, 1f, a);
+                    pixels[y * size + x] = new Color32(255, 255, 255, ToByte(a));
                 }
             }
 
-            tex.SetPixels(pixels);
+            tex.SetPixels32(pixels);
             return CreateSprite(tex, 128f);
         }
 
@@ -373,7 +405,7 @@ namespace UntangleCat.Visuals
         {
             const int size = 128;
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
-            var pixels = new Color[size * size];
+            var pixels = GetPixelBuffer(size * size);
 
             for (int y = 0; y < size; y++)
             {
@@ -408,13 +440,13 @@ namespace UntangleCat.Visuals
                     float rim = SmoothStep(-0.14f, 0.0f, d);
                     float dome = Mathf.Clamp01(1.0f - rim * 0.14f);
                     float glow = Mathf.Exp(-((nx + 0.20f) * (nx + 0.20f) + (ny - 0.18f) * (ny - 0.18f)) * 7.5f) * 0.14f;
-                    float shade = Mathf.Clamp(dome + glow, 0.80f, 1.06f);
+                    byte shade = ToByte(Mathf.Clamp(dome + glow, 0.80f, 1.06f));
 
-                    pixels[y * size + x] = new Color(shade, shade, shade, a);
+                    pixels[y * size + x] = new Color32(shade, shade, shade, ToByte(a));
                 }
             }
 
-            tex.SetPixels(pixels);
+            tex.SetPixels32(pixels);
             return CreateSprite(tex, 128f);
         }
 
@@ -422,7 +454,7 @@ namespace UntangleCat.Visuals
         {
             const int size = 96;
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
-            var pixels = new Color[size * size];
+            var pixels = GetPixelBuffer(size * size);
 
             for (int y = 0; y < size; y++)
             {
@@ -441,11 +473,11 @@ namespace UntangleCat.Visuals
 
                     float d = Mathf.Min(body, Mathf.Min(shackle, Mathf.Min(legL, legR)));
                     float a = SmoothStep(0.03f, -0.03f, d);
-                    pixels[y * size + x] = new Color(1f, 1f, 1f, a);
+                    pixels[y * size + x] = new Color32(255, 255, 255, ToByte(a));
                 }
             }
 
-            tex.SetPixels(pixels);
+            tex.SetPixels32(pixels);
             return CreateSprite(tex, 96f);
         }
 
@@ -453,7 +485,7 @@ namespace UntangleCat.Visuals
         {
             const int size = 64;
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
-            var pixels = new Color[size * size];
+            var pixels = GetPixelBuffer(size * size);
 
             for (int y = 0; y < size; y++)
             {
@@ -463,11 +495,11 @@ namespace UntangleCat.Visuals
                     float nx = (x + 0.5f) / size * 2f - 1f;
                     float d = Mathf.Sqrt(Mathf.Abs(nx)) * 0.6f + Mathf.Sqrt(Mathf.Abs(ny)) * 0.6f - 0.55f;
                     float a = SmoothStep(0.06f, -0.08f, d);
-                    pixels[y * size + x] = new Color(1f, 1f, 1f, a);
+                    pixels[y * size + x] = new Color32(255, 255, 255, ToByte(a));
                 }
             }
 
-            tex.SetPixels(pixels);
+            tex.SetPixels32(pixels);
             return CreateSprite(tex, 64f);
         }
 
@@ -479,12 +511,13 @@ namespace UntangleCat.Visuals
             tex.wrapMode = TextureWrapMode.Repeat;
             tex.filterMode = FilterMode.Bilinear;
             tex.anisoLevel = 8;
-            var pixels = new Color[w * h];
+            var pixels = GetPixelBuffer(w * h);
 
             for (int y = 0; y < h; y++)
             {
                 float v = (y + 0.5f) / h; // across thickness (0 = bottom, 1 = top)
                 float edgeAlpha = SmoothStep(0.00f, 0.03f, v) * SmoothStep(1.00f, 0.97f, v);
+                byte edgeA = ToByte(edgeAlpha);
 
                 // Clean silky highlight + subtle center stitch dashes (crisp vector-cozy feel)
                 float sheen = Mathf.Exp(-Mathf.Pow((v - 0.68f) * 5.0f, 2f)) * 0.14f;
@@ -499,12 +532,12 @@ namespace UntangleCat.Visuals
                     float dashMask = SmoothStep(0.14f, 0.22f, dashCycle) * SmoothStep(0.86f, 0.78f, dashCycle);
                     float stitch = centerBand * dashMask * 0.15f;
 
-                    float shade = Mathf.Clamp(1.0f + sheen - underShade - stitch, 0.78f, 1.16f);
-                    pixels[y * w + x] = new Color(shade, shade, shade, edgeAlpha);
+                    byte shade = ToByte(Mathf.Clamp(1.0f + sheen - underShade - stitch, 0.78f, 1.16f));
+                    pixels[y * w + x] = new Color32(shade, shade, shade, edgeA);
                 }
             }
 
-            tex.SetPixels(pixels);
+            tex.SetPixels32(pixels);
             tex.Apply();
             CreatedAssets.Add(tex);
             return tex;
@@ -517,7 +550,7 @@ namespace UntangleCat.Visuals
             tex.wrapMode = TextureWrapMode.Repeat;
             tex.filterMode = FilterMode.Bilinear;
             tex.anisoLevel = 4;
-            var pixels = new Color[size * size];
+            var pixels = GetPixelBuffer(size * size);
 
             Color paper = new Color(1.0f, 0.984f, 0.953f, 1f); // #FFFBF3
             Color dot = new Color(0.865f, 0.785f, 0.705f, 1f);   // crisp warm board dot
@@ -534,7 +567,7 @@ namespace UntangleCat.Visuals
                 }
             }
 
-            tex.SetPixels(pixels);
+            tex.SetPixels32(pixels);
             tex.Apply();
             CreatedAssets.Add(tex);
             Sprite s = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 160f);
@@ -611,7 +644,7 @@ namespace UntangleCat.Visuals
         {
             const int size = 256;
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
-            var pixels = new Color[size * size];
+            var pixels = GetPixelBuffer(size * size);
 
             for (int y = 0; y < size; y++)
             {
@@ -622,7 +655,7 @@ namespace UntangleCat.Visuals
                     float insideMask = SmoothStep(-0.032f, -0.058f, CatHeadSdf(nx, ny));
                     if (insideMask <= 0.001f)
                     {
-                        pixels[y * size + x] = Color.clear;
+                        pixels[y * size + x] = default;
                         continue;
                     }
 
@@ -658,11 +691,11 @@ namespace UntangleCat.Visuals
                         alpha = SmoothStep(0.025f, -0.025f, Mathf.Min(patch, cheekSpot)) * 0.92f;
                     }
 
-                    pixels[y * size + x] = new Color(1f, 1f, 1f, alpha * insideMask);
+                    pixels[y * size + x] = new Color32(255, 255, 255, ToByte(alpha * insideMask));
                 }
             }
 
-            tex.SetPixels(pixels);
+            tex.SetPixels32(pixels);
             return CreateSprite(tex, 256f);
         }
 

@@ -2,6 +2,7 @@ using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UntangleCat.Core;
+using UntangleCat.Data;
 #if UNITY_IOS && !UNITY_EDITOR
 using System.Runtime.InteropServices;
 #endif
@@ -66,7 +67,7 @@ namespace UntangleCat.Audio
             }
         }
 
-        private static bool CanPlay => ProgressService.HapticsEnabled;
+        private static bool CanPlay => ProgressService.HapticsEnabled && (GameSettings.Active == null || GameSettings.Active.enableHaptics);
 
         public void PlayTap()
         {
