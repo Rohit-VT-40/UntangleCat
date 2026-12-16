@@ -1,0 +1,115 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!687078895 &4343727234628468602
+SpriteAtlas:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: GameplayUIAtlas
+  m_EditorData:
+    serializedVersion: 2
+    textureSettings:
+      serializedVersion: 2
+      anisoLevel: 1
+      compressionQuality: 100
+      maxTextureSize: 2048
+      textureCompression: 0
+      filterMode: 1
+      generateMipMaps: 0
+      readable: 0
+      crunchedCompression: 0
+      sRGB: 1
+    platformSettings: []
+    packingSettings:
+      serializedVersion: 2
+      padding: 4
+      blockOffset: 1
+      allowAlphaSplitting: 0
+      enableRotation: 0
+      enableTightPacking: 0
+      enableAlphaDilation: 0
+    secondaryTextureSettings: {}
+    variantMultiplier: 1
+    packables:
+    - {fileID: 102900000, guid: d4eca98d3517b8149966e614eed5f5fb, type: 3}
+    - {fileID: 2800000, guid: f3c00001000140008000000000000001, type: 3}
+    - {fileID: 2800000, guid: f3c00001000140008000000000000002, type: 3}
+    - {fileID: 2800000, guid: f3c00001000140008000000000000003, type: 3}
+    - {fileID: 2800000, guid: f3c00001000140008000000000000004, type: 3}
+    - {fileID: 2800000, guid: f3c00001000140008000000000000005, type: 3}
+    - {fileID: 2800000, guid: f3c00001000140008000000000000006, type: 3}
+    - {fileID: 2800000, guid: f3c00001000140008000000000000007, type: 3}
+    - {fileID: 2800000, guid: f3c00001000140008000000000000008, type: 3}
+    - {fileID: 2800000, guid: f3c00001000140008000000000000009, type: 3}
+    - {fileID: 2800000, guid: f3c00001000140008000000000000010, type: 3}
+    bindAsDefault: 1
+    isAtlasV2: 0
+    cachedData: {fileID: 0}
+    packedSpriteRenderDataKeys:
+    - f2b00001000140008000000000000001: 21300000
+    - f2b00001000140008000000000000002: 21300000
+    - f2b00001000140008000000000000003: 21300000
+    - f2b00001000140008000000000000004: 21300000
+    - f2b00001000140008000000000000005: 21300000
+    - f2b00001000140008000000000000006: 21300000
+    - f2b00001000140008000000000000007: 21300000
+    - f3c00001000140008000000000000010: 21300000
+    - f3c00001000140008000000000000001: 21300000
+    - f3c00001000140008000000000000002: 21300000
+    - f3c00001000140008000000000000003: 21300000
+    - f3c00001000140008000000000000004: 21300000
+    - f3c00001000140008000000000000005: 21300000
+    - f3c00001000140008000000000000006: 21300000
+    - f3c00001000140008000000000000007: 21300000
+    - f3c00001000140008000000000000008: 21300000
+    - f3c00001000140008000000000000009: 21300000
+    - be756618db1716a418eec50be0aecc70: 21300000
+    - e815a57bf5851ba49b716cf0cb90b813: 21300000
+    - 3cc31e7f732f36e4387da41403169919: 21300000
+  m_MasterAtlas: {fileID: 0}
+  m_PackedSprites:
+  - {fileID: 21300000, guid: f2b00001000140008000000000000001, type: 3}
+  - {fileID: 21300000, guid: f2b00001000140008000000000000002, type: 3}
+  - {fileID: 21300000, guid: f2b00001000140008000000000000003, type: 3}
+  - {fileID: 21300000, guid: f2b00001000140008000000000000004, type: 3}
+  - {fileID: 21300000, guid: f2b00001000140008000000000000005, type: 3}
+  - {fileID: 21300000, guid: f2b00001000140008000000000000006, type: 3}
+  - {fileID: 21300000, guid: f2b00001000140008000000000000007, type: 3}
+  - {fileID: 21300000, guid: f3c00001000140008000000000000010, type: 3}
+  - {fileID: 21300000, guid: f3c00001000140008000000000000001, type: 3}
+  - {fileID: 21300000, guid: f3c00001000140008000000000000002, type: 3}
+  - {fileID: 21300000, guid: f3c00001000140008000000000000003, type: 3}
+  - {fileID: 21300000, guid: f3c00001000140008000000000000004, type: 3}
+  - {fileID: 21300000, guid: f3c00001000140008000000000000005, type: 3}
+  - {fileID: 21300000, guid: f3c00001000140008000000000000006, type: 3}
+  - {fileID: 21300000, guid: f3c00001000140008000000000000007, type: 3}
+  - {fileID: 21300000, guid: f3c00001000140008000000000000008, type: 3}
+  - {fileID: 21300000, guid: f3c00001000140008000000000000009, type: 3}
+  - {fileID: 21300000, guid: be756618db1716a418eec50be0aecc70, type: 3}
+  - {fileID: 21300000, guid: e815a57bf5851ba49b716cf0cb90b813, type: 3}
+  - {fileID: 21300000, guid: 3cc31e7f732f36e4387da41403169919, type: 3}
+  m_PackedSpriteNamesToIndex:
+  - ui_rounded_panel
+  - ui_star_filled
+  - ui_heart_filled
+  - ui_cat_base
+  - ui_cat_outline_ring
+  - ui_cat_face_overlay
+  - ui_cat_eyes_dizzy
+  - sparkle
+  - cat_eyes_open
+  - cat_eyes_blink
+  - cat_eyes_happy
+  - cat_marking_0
+  - cat_marking_1
+  - cat_marking_2
+  - cat_marking_3
+  - soft_shadow
+  - halo_ring
+  - 0cd6ca58-8983-4a1b-955e-57f856d25f06
+  - e7928145-3752-435d-ba20-ad289dfc9639
+  - 036aff42-1d54-428d-955c-2149ecc9c69f
+  m_RenderDataMap: {}
+  m_Tag: GameplayUIAtlas
+  m_IsVariant: 0
