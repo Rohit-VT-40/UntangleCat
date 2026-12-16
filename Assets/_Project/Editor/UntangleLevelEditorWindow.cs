@@ -695,8 +695,8 @@ namespace UntangleCat.Editor
 
             EditorGUI.BeginChangeCheck();
             string newName = EditorGUILayout.TextField("Name", _level.stageName);
-            int newCols = EditorGUILayout.IntSlider("Grid Dots X", _gridCols, 3, 13);
-            int newRows = EditorGUILayout.IntSlider("Grid Dots Y", _gridRows, 3, 11);
+            int newCols = EditorGUILayout.IntSlider("Grid Dots X", _gridCols, 3, 25);
+            int newRows = EditorGUILayout.IntSlider("Grid Dots Y", _gridRows, 3, 25);
             if (EditorGUI.EndChangeCheck())
             {
                 PushUndoState();
@@ -1236,7 +1236,7 @@ namespace UntangleCat.Editor
             float boardUnitsH = ((_gridRows - 1) * LevelCatalog.GridStep) + 1.9f;
             float scaleX = (rect.width - 36f) / Mathf.Max(2f, boardUnitsW);
             float scaleY = (rect.height - 46f) / Mathf.Max(2f, boardUnitsH);
-            pxPerUnit = Mathf.Clamp(Mathf.Min(scaleX, scaleY), 28f, 110f);
+            pxPerUnit = Mathf.Clamp(Mathf.Min(scaleX, scaleY), 16f, 110f);
         }
 
         private static Vector2 WorldToGui(Vector2 world, Vector2 center, float pxPerUnit)
@@ -1322,15 +1322,15 @@ namespace UntangleCat.Editor
         {
             if (lvl != null && lvl.gridCols >= 3 && lvl.gridRows >= 3)
             {
-                cols = Mathf.Clamp(lvl.gridCols, 3, 13);
-                rows = Mathf.Clamp(lvl.gridRows, 3, 11);
+                cols = Mathf.Clamp(lvl.gridCols, 3, 25);
+                rows = Mathf.Clamp(lvl.gridRows, 3, 25);
                 return;
             }
 
             if (lvl != null && lvl.gridRx >= 2 && lvl.gridRy >= 2)
             {
-                cols = Mathf.Clamp(lvl.gridRx * 2 + 1, 3, 13);
-                rows = Mathf.Clamp(lvl.gridRy * 2 + 1, 3, 11);
+                cols = Mathf.Clamp(lvl.gridRx * 2 + 1, 3, 25);
+                rows = Mathf.Clamp(lvl.gridRy * 2 + 1, 3, 25);
                 return;
             }
 
@@ -1346,8 +1346,8 @@ namespace UntangleCat.Editor
                     maxHalfY = Mathf.Max(maxHalfY, Mathf.CeilToInt(Mathf.Abs(s.endPos.y) / LevelCatalog.GridStep));
                 }
             }
-            cols = Mathf.Clamp(maxHalfX * 2 + 1, 5, 13);
-            rows = Mathf.Clamp(maxHalfY * 2 + 1, 5, 11);
+            cols = Mathf.Clamp(maxHalfX * 2 + 1, 5, 25);
+            rows = Mathf.Clamp(maxHalfY * 2 + 1, 5, 25);
         }
 
         private static LevelData CloneLevelData(LevelData src)
