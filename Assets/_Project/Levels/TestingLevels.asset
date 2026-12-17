@@ -1,0 +1,17 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7fb1df1a643a455b8a6d0a1cf0828af8, type: 3}
+  m_Name: TestingLevels
+  m_EditorClassIdentifier: Assembly-CSharp::UntangleCat.Data.LevelDatabase
+  databaseName: Testing Levels
+  description: Personal sandbox database for editing and testing custom levels.
+  _levels: []

@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 1597e71b201c4e90adbfdad1e1dcc0dc, type: 3}
   m_Name: GameSettings
   m_EditorClassIdentifier: Assembly-CSharp::UntangleCat.Data.GameSettings
+  activeLevelDatabase: {fileID: 11400000, guid: ea11994fecd4489d8cfd09d6b590d39e, type: 2}
   targetFrameRate: 60
   vSyncCount: 0
   screenOrientation: 1

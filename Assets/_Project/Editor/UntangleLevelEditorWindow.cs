@@ -14,8 +14,9 @@ namespace UntangleCat.Editor
     /// </summary>
     public class UntangleLevelEditorWindow : EditorWindow
     {
-        private const string ResourcesLevelsDir = "Assets/_Project/Resources/Levels";
+        private const string LevelsRootDir = "Assets/_Project/Levels";
         private const string EditorPlayPrefKey = "UntangleCat_EditorPlayStage";
+        private const string EditorPlayDbPrefKey = "UntangleCat_EditorPlayDatabasePath";
         private const int FixedLives = 3;
         private const float InspectorWidth = 316f;
         private const string DefaultGameSettingsPath = "Assets/_Project/Settings/GameSettings.asset";
@@ -48,6 +49,13 @@ namespace UntangleCat.Editor
             public int gridRows;
             public List<StrandSnapshot> strands = new List<StrandSnapshot>();
         }
+
+        private LevelDatabase _currentDatabase;
+        [SerializeField] private string _lastDatabaseGuid;
+        private readonly List<LevelDatabase> _allDatabasesCache = new List<LevelDatabase>();
+        private readonly List<string> _stageNamesCache = new List<string>();
+        private bool _showNewDbBar;
+        private string _newDbNameInput = "BonusLevels";
 
         private LevelData _level;
         private int _stageNumber = 1;
@@ -125,7 +133,9 @@ namespace UntangleCat.Editor
             EditorApplication.update += OnEditorUpdate;
 
             EnsureGameSettingsLoaded();
-            LoadStageIntoEditor(Mathf.Clamp(_stageNumber, 1, LevelCatalog.TotalStages), clearUndo: true);
+            RefreshDatabaseList();
+            EnsureDatabaseSelected();
+            LoadStageIntoEditor(Mathf.Max(1, _stageNumber), clearUndo: true);
         }
 
         private void OnDisable()
@@ -176,12 +186,14 @@ namespace UntangleCat.Editor
         private void OnGUI()
         {
             EnsureGameSettingsLoaded();
-            if (_level == null)
+            EnsureDatabaseSelected();
+            if (_level == null && _currentDatabase != null && _currentDatabase.Count > 0)
             {
-                LoadStageIntoEditor(Mathf.Clamp(_stageNumber, 1, LevelCatalog.TotalStages), clearUndo: true);
+                LoadStageIntoEditor(Mathf.Clamp(_stageNumber, 1, _currentDatabase.Count), clearUndo: true);
             }
 
             HandleKeyboardShortcuts();
+            DrawDatabaseToolbar();
             DrawTopToolbar();
 
             EditorGUILayout.BeginHorizontal();
@@ -213,7 +225,7 @@ namespace UntangleCat.Editor
                 return;
             }
 
-            if ((e.control || e.command) && e.keyCode == KeyCode.S)
+            if ((e.control || e.command) && e.keyCode == KeyCode.S && _level != null)
             {
                 SaveCurrentStageToJson();
                 e.Use();
@@ -242,31 +254,116 @@ namespace UntangleCat.Editor
             }
         }
 
+        private void DrawDatabaseToolbar()
+        {
+            EditorGUILayout.BeginHorizontal(EditorStyles.toolbar);
+
+            GUILayout.Label("DB:", EditorStyles.miniBoldLabel, GUILayout.Width(26f));
+            string dbLabel = _currentDatabase != null
+                ? $"{_currentDatabase.DisplayName} ({_currentDatabase.Count})"
+                : "No Database";
+            if (GUILayout.Button(dbLabel, EditorStyles.toolbarDropDown, GUILayout.Width(196f)))
+            {
+                ShowDatabaseSelectorMenu();
+            }
+
+            if (GUILayout.Button(_showNewDbBar ? "Close" : "+ New DB", EditorStyles.toolbarButton, GUILayout.Width(66f)))
+            {
+                _showNewDbBar = !_showNewDbBar;
+                if (_showNewDbBar)
+                {
+                    RefreshDatabaseList();
+                    _newDbNameInput = SuggestNewDatabaseName();
+                }
+            }
+
+            GUILayout.Space(4f);
+            bool hasDb = _currentDatabase != null;
+            bool isGameActive = hasDb && _gameSettings != null && _gameSettings.activeLevelDatabase == _currentDatabase;
+            Color prevBg = GUI.backgroundColor;
+            if (isGameActive)
+            {
+                GUI.backgroundColor = new Color(0.45f, 0.92f, 0.55f);
+                if (GUILayout.Button("● Active in Game", EditorStyles.toolbarButton, GUILayout.Width(110f)))
+                {
+                    if (_gameSettings != null) EditorGUIUtility.PingObject(_gameSettings);
+                }
+            }
+            else
+            {
+                GUI.enabled = hasDb && _gameSettings != null;
+                GUI.backgroundColor = new Color(1f, 0.86f, 0.45f);
+                if (GUILayout.Button("Set Active in Game", EditorStyles.toolbarButton, GUILayout.Width(116f)))
+                {
+                    SetDatabaseAsActiveInGame(_currentDatabase);
+                }
+                GUI.enabled = true;
+            }
+            GUI.backgroundColor = prevBg;
+
+            GUILayout.FlexibleSpace();
+
+            GUI.enabled = hasDb;
+            if (GUILayout.Button("Locate DB", EditorStyles.toolbarButton, GUILayout.Width(68f)))
+            {
+                Selection.activeObject = _currentDatabase;
+                EditorGUIUtility.PingObject(_currentDatabase);
+            }
+            GUI.enabled = true;
+
+            EditorGUILayout.EndHorizontal();
+
+            if (_showNewDbBar)
+            {
+                EditorGUILayout.BeginHorizontal(EditorStyles.helpBox);
+                GUILayout.Label("New DB Name:", GUILayout.Width(86f));
+                _newDbNameInput = EditorGUILayout.TextField(_newDbNameInput, GUILayout.Width(160f));
+                if (GUILayout.Button("Create Empty DB", GUILayout.Width(118f)))
+                {
+                    CreateNewDatabase(_newDbNameInput, copyCurrentStage: false);
+                }
+                GUI.enabled = _level != null && _currentDatabase != null;
+                if (GUILayout.Button("Create + Copy Current", GUILayout.Width(142f)))
+                {
+                    CreateNewDatabase(_newDbNameInput, copyCurrentStage: true);
+                }
+                GUI.enabled = true;
+                if (GUILayout.Button("Cancel", GUILayout.Width(60f)))
+                {
+                    _showNewDbBar = false;
+                }
+                GUILayout.FlexibleSpace();
+                EditorGUILayout.EndHorizontal();
+            }
+        }
+
         private void DrawTopToolbar()
         {
             EditorGUILayout.BeginHorizontal(EditorStyles.toolbar);
 
-            GUI.enabled = _stageNumber > 1;
+            int total = _currentDatabase != null ? _currentDatabase.Count : 0;
+            bool hasStage = total > 0 && _level != null;
+
+            GUI.enabled = hasStage && _stageNumber > 1;
             if (GUILayout.Button("◀", EditorStyles.toolbarButton, GUILayout.Width(26f)))
             {
                 TrySwitchStage(_stageNumber - 1);
             }
-            GUI.enabled = true;
 
-            int total = LevelCatalog.TotalStages;
-            if (GUILayout.Button(BuildStageDropdownLabel(_stageNumber), EditorStyles.toolbarDropDown, GUILayout.Width(210f)))
+            GUI.enabled = hasStage;
+            if (GUILayout.Button(BuildStageDropdownLabel(_stageNumber), EditorStyles.toolbarDropDown, GUILayout.Width(205f)))
             {
                 ShowStageSelectorMenu(total);
             }
 
-            GUI.enabled = _stageNumber < total;
+            GUI.enabled = hasStage && _stageNumber < total;
             if (GUILayout.Button("▶", EditorStyles.toolbarButton, GUILayout.Width(26f)))
             {
                 TrySwitchStage(_stageNumber + 1);
             }
-            GUI.enabled = true;
 
             GUILayout.Space(4f);
+            GUI.enabled = hasStage;
             _jumpStageInput = GUILayout.TextField(_jumpStageInput, EditorStyles.toolbarTextField, GUILayout.Width(36f));
             if (GUILayout.Button("Go", EditorStyles.toolbarButton, GUILayout.Width(30f)))
             {
@@ -277,6 +374,7 @@ namespace UntangleCat.Editor
             }
 
             GUILayout.Space(6f);
+            GUI.enabled = _currentDatabase != null;
             if (GUILayout.Button("+ New", EditorStyles.toolbarButton, GUILayout.Width(50f)))
             {
                 CreateNewStage();
@@ -284,13 +382,13 @@ namespace UntangleCat.Editor
 
             GUILayout.FlexibleSpace();
 
-            GUI.enabled = _undoStack.Count > 0;
+            GUI.enabled = hasStage && _undoStack.Count > 0;
             if (GUILayout.Button("Undo", EditorStyles.toolbarButton, GUILayout.Width(44f))) Undo();
-            GUI.enabled = _redoStack.Count > 0;
+            GUI.enabled = hasStage && _redoStack.Count > 0;
             if (GUILayout.Button("Redo", EditorStyles.toolbarButton, GUILayout.Width(44f))) Redo();
-            GUI.enabled = true;
 
             GUILayout.Space(4f);
+            GUI.enabled = hasStage;
             if (GUILayout.Button("Locate", EditorStyles.toolbarButton, GUILayout.Width(52f)))
             {
                 LocateCurrentStageFile();
@@ -302,8 +400,8 @@ namespace UntangleCat.Editor
             }
 
             Color prevBg = GUI.backgroundColor;
-            if (_dirty) GUI.backgroundColor = new Color(0.45f, 0.92f, 0.55f);
-            if (GUILayout.Button(_dirty ? "Save *" : "Save", EditorStyles.toolbarButton, GUILayout.Width(56f)))
+            if (hasStage && _dirty) GUI.backgroundColor = new Color(0.45f, 0.92f, 0.55f);
+            if (GUILayout.Button(hasStage && _dirty ? "Save *" : "Save", EditorStyles.toolbarButton, GUILayout.Width(56f)))
             {
                 SaveCurrentStageToJson();
             }
@@ -333,20 +431,46 @@ namespace UntangleCat.Editor
             }
             GUI.backgroundColor = prevBg;
 
+            GUI.enabled = _currentDatabase != null;
             if (GUILayout.Button("Tools ▾", EditorStyles.toolbarDropDown, GUILayout.Width(58f)))
             {
                 ShowUtilityMenu();
             }
+            GUI.enabled = true;
 
             EditorGUILayout.EndHorizontal();
         }
 
         private string BuildStageDropdownLabel(int stage)
         {
-            string tag = HasJsonFileOnDisk(stage) ? "[JSON]" : "[Built-in]";
+            if (_currentDatabase == null || _currentDatabase.Count == 0 || _level == null)
+            {
+                return "(No Stages)";
+            }
             string star = _dirty ? " *" : "";
-            string title = _level != null ? _level.stageName : LevelCatalog.GetStageName(stage);
-            return $"#{stage:00} {title} {tag}{star}";
+            return $"#{stage:00} {_level.stageName}{star}";
+        }
+
+        private void ShowDatabaseSelectorMenu()
+        {
+            RefreshDatabaseList();
+            var menu = new GenericMenu();
+            if (_allDatabasesCache.Count == 0)
+            {
+                menu.AddDisabledItem(new GUIContent("No LevelDatabases found"));
+            }
+            else
+            {
+                for (int i = 0; i < _allDatabasesCache.Count; i++)
+                {
+                    LevelDatabase db = _allDatabasesCache[i];
+                    bool isActiveInGame = _gameSettings != null && _gameSettings.activeLevelDatabase == db;
+                    string tag = isActiveInGame ? " [Active in Game]" : "";
+                    string label = $"{db.DisplayName} ({db.Count} levels){tag}";
+                    menu.AddItem(new GUIContent(label), db == _currentDatabase, () => TrySwitchDatabase(db));
+                }
+            }
+            menu.ShowAsContext();
         }
 
         private void ShowStageSelectorMenu(int total)
@@ -355,8 +479,8 @@ namespace UntangleCat.Editor
             for (int i = 1; i <= total; i++)
             {
                 int stage = i;
-                string tag = HasJsonFileOnDisk(stage) ? "JSON" : "Built-in";
-                string label = $"Level {stage:000} - {LevelCatalog.GetStageName(stage)}  [{tag}]";
+                string stageName = (i - 1) < _stageNamesCache.Count ? _stageNamesCache[i - 1] : $"Stage {stage}";
+                string label = $"Level {stage:000} - {stageName}";
                 menu.AddItem(new GUIContent(label), stage == _stageNumber, () => TrySwitchStage(stage));
             }
             menu.ShowAsContext();
@@ -365,20 +489,29 @@ namespace UntangleCat.Editor
         private void ShowUtilityMenu()
         {
             var menu = new GenericMenu();
-            menu.AddItem(new GUIContent("Export All Built-in (1-30) to JSON"), false, ExportAllBuiltInToJson);
-            if (_stageNumber <= LevelCatalog.BuiltInStageCount && HasJsonFileOnDisk(_stageNumber))
+            if (_currentDatabase != null)
             {
-                menu.AddItem(new GUIContent($"Delete Level_{_stageNumber:000}.json (Use Built-in)"), false, DeleteJsonOverride);
+                menu.AddItem(new GUIContent($"Validate '{_currentDatabase.DisplayName}'"), false, ValidateCurrentDatabase);
+                menu.AddItem(new GUIContent("Validate All Databases"), false, LevelValidatorMenu.ValidateAllDatabases);
+                menu.AddSeparator("");
+                if (_currentDatabase.Count > 0 && _level != null)
+                {
+                    menu.AddItem(new GUIContent("Sync Stage Filenames (Level_001..N)"), false, SyncFilenamesInCurrentDatabase);
+                    menu.AddItem(new GUIContent($"Delete Stage #{_stageNumber} from '{_currentDatabase.DisplayName}'..."), false, PromptDeleteCurrentStage);
+                    menu.AddSeparator("");
+                }
+                menu.AddItem(new GUIContent($"Open '{_currentDatabase.DisplayName}' Folder"), false, () =>
+                {
+                    string folder = GetDatabaseFolder(_currentDatabase);
+                    EnsureFolderExists(folder);
+                    var folderObj = AssetDatabase.LoadAssetAtPath<UnityEngine.Object>(folder);
+                    if (folderObj != null) EditorGUIUtility.PingObject(folderObj);
+                });
             }
-            else if (_stageNumber > LevelCatalog.BuiltInStageCount && _stageNumber == LevelCatalog.TotalStages && HasJsonFileOnDisk(_stageNumber))
+            menu.AddItem(new GUIContent("Open Levels Root Folder"), false, () =>
             {
-                menu.AddItem(new GUIContent($"Delete Last Stage Level_{_stageNumber:000}.json"), false, DeleteTrailingCustomStage);
-            }
-            menu.AddSeparator("");
-            menu.AddItem(new GUIContent("Open Levels Folder"), false, () =>
-            {
-                EnsureLevelsFolderExists();
-                var folderObj = AssetDatabase.LoadAssetAtPath<UnityEngine.Object>(ResourcesLevelsDir);
+                EnsureFolderExists(LevelsRootDir);
+                var folderObj = AssetDatabase.LoadAssetAtPath<UnityEngine.Object>(LevelsRootDir);
                 if (folderObj != null) EditorGUIUtility.PingObject(folderObj);
             });
             menu.ShowAsContext();
@@ -389,6 +522,12 @@ namespace UntangleCat.Editor
             if (rect.width < 40f || rect.height < 40f) return;
 
             EditorGUI.DrawRect(rect, new Color(0.68f, 0.45f, 0.25f));
+
+            if (_currentDatabase == null || _level == null)
+            {
+                DrawEmptyDatabaseCanvasOverlay(rect);
+                return;
+            }
 
             ComputeCanvasTransform(rect, out Vector2 center, out float pxPerUnit);
 
@@ -833,6 +972,14 @@ namespace UntangleCat.Editor
                 _badgeStyle = new GUIStyle(EditorStyles.boldLabel) { alignment = TextAnchor.MiddleCenter };
             }
 
+            if (_currentDatabase == null || _level == null)
+            {
+                DrawEmptyDatabaseInspector();
+                EditorGUILayout.EndScrollView();
+                EditorGUILayout.EndVertical();
+                return;
+            }
+
             _showHelpTips = EditorGUILayout.Foldout(_showHelpTips, "Quick Controls", true);
             if (_showHelpTips)
             {
@@ -845,7 +992,7 @@ namespace UntangleCat.Editor
             }
 
             EditorGUILayout.BeginVertical(_cardBoxStyle);
-            EditorGUILayout.LabelField($"Stage #{_stageNumber:00}", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField($"Stage #{_stageNumber:00} / {_currentDatabase.Count}  •  {_currentDatabase.DisplayName}", EditorStyles.boldLabel);
 
             EditorGUI.BeginChangeCheck();
             string newName = EditorGUILayout.TextField("Name", _level.stageName);
@@ -874,6 +1021,54 @@ namespace UntangleCat.Editor
                     _gamePreviewDirty = true;
                 }
             }
+
+            GUILayout.Space(4f);
+            EditorGUILayout.LabelField("Order & Database Actions", EditorStyles.miniBoldLabel);
+            EditorGUILayout.BeginHorizontal();
+            GUI.enabled = _stageNumber > 1;
+            if (GUILayout.Button("▲ Earlier", EditorStyles.miniButtonLeft, GUILayout.Height(20f)))
+            {
+                MoveStageInCurrentDatabase(-1);
+                GUI.enabled = true;
+                EditorGUILayout.EndHorizontal();
+                EditorGUILayout.EndVertical();
+                EditorGUILayout.EndScrollView();
+                EditorGUILayout.EndVertical();
+                return;
+            }
+            GUI.enabled = _stageNumber < _currentDatabase.Count;
+            if (GUILayout.Button("▼ Later", EditorStyles.miniButtonMid, GUILayout.Height(20f)))
+            {
+                MoveStageInCurrentDatabase(+1);
+                GUI.enabled = true;
+                EditorGUILayout.EndHorizontal();
+                EditorGUILayout.EndVertical();
+                EditorGUILayout.EndScrollView();
+                EditorGUILayout.EndVertical();
+                return;
+            }
+            GUI.enabled = true;
+            if (GUILayout.Button("Duplicate", EditorStyles.miniButtonRight, GUILayout.Height(20f)))
+            {
+                DuplicateCurrentStageInDatabase();
+                EditorGUILayout.EndHorizontal();
+                EditorGUILayout.EndVertical();
+                EditorGUILayout.EndScrollView();
+                EditorGUILayout.EndVertical();
+                return;
+            }
+            EditorGUILayout.EndHorizontal();
+
+            EditorGUILayout.BeginHorizontal();
+            if (GUILayout.Button("Copy to DB ▾", EditorStyles.miniButtonLeft, GUILayout.Height(20f)))
+            {
+                ShowTargetDatabaseMenu(moveFromCurrent: false);
+            }
+            if (GUILayout.Button("Move to DB ▾", EditorStyles.miniButtonRight, GUILayout.Height(20f)))
+            {
+                ShowTargetDatabaseMenu(moveFromCurrent: true);
+            }
+            EditorGUILayout.EndHorizontal();
             EditorGUILayout.EndVertical();
 
             GUILayout.Space(4f);
@@ -1050,13 +1245,241 @@ namespace UntangleCat.Editor
             menu.ShowAsContext();
         }
 
+        private void DrawEmptyDatabaseCanvasOverlay(Rect rect)
+        {
+            float cardW = Mathf.Min(360f, rect.width - 40f);
+            float cardH = 148f;
+            Rect card = new Rect(rect.center.x - cardW * 0.5f, rect.center.y - cardH * 0.5f, cardW, cardH);
+
+            EditorGUI.DrawRect(new Rect(card.x + 4f, card.y + 6f, card.width, card.height), new Color(0f, 0f, 0f, 0.22f));
+            EditorGUI.DrawRect(card, new Color(0.98f, 0.95f, 0.89f));
+
+            GUILayout.BeginArea(new Rect(card.x + 16f, card.y + 16f, card.width - 32f, card.height - 32f));
+            var titleStyle = new GUIStyle(EditorStyles.boldLabel) { alignment = TextAnchor.MiddleCenter };
+            titleStyle.normal.textColor = new Color(0.22f, 0.16f, 0.11f);
+            var msgStyle = new GUIStyle(EditorStyles.wordWrappedLabel) { alignment = TextAnchor.MiddleCenter };
+            msgStyle.normal.textColor = new Color(0.32f, 0.25f, 0.19f);
+
+            if (_currentDatabase == null)
+            {
+                GUILayout.Label("No Level Database Selected", titleStyle);
+                GUILayout.Space(6f);
+                GUILayout.Label("Click '+ New DB' in the top bar to create your first Level Database.", msgStyle);
+            }
+            else
+            {
+                GUILayout.Label($"{_currentDatabase.DisplayName} (0 Levels)", titleStyle);
+                GUILayout.Space(6f);
+                GUILayout.Label("Create a fresh level here, or switch to another database and Copy/Move levels into this one.", msgStyle);
+                GUILayout.Space(10f);
+                if (GUILayout.Button("+ Create First Level", GUILayout.Height(28f)))
+                {
+                    CreateNewStage();
+                }
+            }
+            GUILayout.EndArea();
+        }
+
+        private void DrawEmptyDatabaseInspector()
+        {
+            EditorGUILayout.BeginVertical(_cardBoxStyle);
+            if (_currentDatabase == null)
+            {
+                EditorGUILayout.LabelField("No Database", EditorStyles.boldLabel);
+                EditorGUILayout.HelpBox("Create a LevelDatabase using '+ New DB' above.", MessageType.Info);
+            }
+            else
+            {
+                EditorGUILayout.LabelField(_currentDatabase.DisplayName, EditorStyles.boldLabel);
+                EditorGUILayout.LabelField("Folder: " + GetDatabaseFolder(_currentDatabase), EditorStyles.wordWrappedMiniLabel);
+                EditorGUILayout.LabelField("Stages: 0", EditorStyles.miniLabel);
+                GUILayout.Space(6f);
+                if (GUILayout.Button("+ New Level", GUILayout.Height(24f)))
+                {
+                    CreateNewStage();
+                }
+                if (_gameSettings != null && _gameSettings.activeLevelDatabase != _currentDatabase)
+                {
+                    if (GUILayout.Button("Set Active in Game", GUILayout.Height(22f)))
+                    {
+                        SetDatabaseAsActiveInGame(_currentDatabase);
+                    }
+                }
+            }
+            EditorGUILayout.EndVertical();
+        }
+
+        private void RefreshDatabaseList()
+        {
+            _allDatabasesCache.Clear();
+            string[] guids = AssetDatabase.FindAssets("t:LevelDatabase");
+            for (int i = 0; i < guids.Length; i++)
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guids[i]);
+                LevelDatabase db = AssetDatabase.LoadAssetAtPath<LevelDatabase>(path);
+                if (db != null) _allDatabasesCache.Add(db);
+            }
+
+            _allDatabasesCache.Sort((a, b) =>
+            {
+                bool aActive = _gameSettings != null && _gameSettings.activeLevelDatabase == a;
+                bool bActive = _gameSettings != null && _gameSettings.activeLevelDatabase == b;
+                if (aActive != bActive) return aActive ? -1 : 1;
+                return string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase);
+            });
+        }
+
+        private void EnsureDatabaseSelected()
+        {
+            if (_currentDatabase != null) return;
+
+            if (_allDatabasesCache.Count == 0)
+            {
+                RefreshDatabaseList();
+            }
+
+            if (!string.IsNullOrEmpty(_lastDatabaseGuid))
+            {
+                string path = AssetDatabase.GUIDToAssetPath(_lastDatabaseGuid);
+                if (!string.IsNullOrEmpty(path))
+                {
+                    _currentDatabase = AssetDatabase.LoadAssetAtPath<LevelDatabase>(path);
+                }
+            }
+
+            if (_currentDatabase == null && _gameSettings != null && _gameSettings.activeLevelDatabase != null)
+            {
+                _currentDatabase = _gameSettings.activeLevelDatabase;
+            }
+
+            if (_currentDatabase == null && _allDatabasesCache.Count > 0)
+            {
+                _currentDatabase = _allDatabasesCache[0];
+            }
+
+            if (_currentDatabase != null)
+            {
+                _lastDatabaseGuid = AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(_currentDatabase));
+                RefreshStageNamesCache();
+            }
+        }
+
+        private void RefreshStageNamesCache()
+        {
+            _stageNamesCache.Clear();
+            if (_currentDatabase == null) return;
+
+            for (int i = 0; i < _currentDatabase.Count; i++)
+            {
+                TextAsset asset = _currentDatabase.GetLevelAsset(i);
+                LevelData parsed = LevelCatalog.ParseLevelAsset(asset, i + 1);
+                _stageNamesCache.Add(parsed != null ? parsed.stageName : $"Stage {i + 1} (Missing)");
+            }
+        }
+
+        private void TrySwitchDatabase(LevelDatabase nextDb)
+        {
+            if (nextDb == null || nextDb == _currentDatabase) return;
+            if (!ConfirmOrSaveDirtyChanges($"Save changes to Stage #{_stageNumber} before switching database?")) return;
+
+            _currentDatabase = nextDb;
+            _lastDatabaseGuid = AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(nextDb));
+            RefreshStageNamesCache();
+            LoadStageIntoEditor(1, clearUndo: true);
+        }
+
+        private void CreateNewDatabase(string rawName, bool copyCurrentStage)
+        {
+            string safeName = SanitizeAssetName(rawName);
+            if (string.IsNullOrEmpty(safeName))
+            {
+                EditorUtility.DisplayDialog("Invalid Name", "Please enter a valid database name.", "OK");
+                return;
+            }
+
+            EnsureFolderExists(LevelsRootDir);
+            string assetPath = AssetDatabase.GenerateUniqueAssetPath($"{LevelsRootDir}/{safeName}.asset");
+            string cleanAssetName = Path.GetFileNameWithoutExtension(assetPath);
+            string dbFolder = $"{LevelsRootDir}/{cleanAssetName}";
+            EnsureFolderExists(dbFolder);
+
+            var db = CreateInstance<LevelDatabase>();
+            db.databaseName = rawName.Trim();
+            db.description = string.Empty;
+            AssetDatabase.CreateAsset(db, assetPath);
+
+            if (copyCurrentStage && _level != null && _currentDatabase != null)
+            {
+                if (!ConfirmOrSaveDirtyChanges($"Save changes to Stage #{_stageNumber} before copying to '{db.DisplayName}'?"))
+                {
+                    return;
+                }
+                LevelData clone = CloneLevelData(_level);
+                clone.stageNumber = 1;
+                TextAsset copiedAsset = CreateStageJsonAsset(db, clone, 1);
+                db.AddLevel(copiedAsset);
+            }
+
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+            RefreshDatabaseList();
+            _showNewDbBar = false;
+            _currentDatabase = db;
+            _lastDatabaseGuid = AssetDatabase.AssetPathToGUID(assetPath);
+            RefreshStageNamesCache();
+            LoadStageIntoEditor(1, clearUndo: true);
+        }
+
+        private void SetDatabaseAsActiveInGame(LevelDatabase db)
+        {
+            if (db == null || _gameSettings == null) return;
+            UnityEditor.Undo.RecordObject(_gameSettings, "Set Active Level Database");
+            _gameSettings.activeLevelDatabase = db;
+            EditorUtility.SetDirty(_gameSettings);
+            AssetDatabase.SaveAssets();
+            LevelCatalog.SetActiveDatabase(db);
+            RefreshDatabaseList();
+            Repaint();
+        }
+
+        private bool ConfirmOrSaveDirtyChanges(string message)
+        {
+            if (!_dirty || _level == null) return true;
+            int choice = EditorUtility.DisplayDialogComplex(
+                "Unsaved Changes",
+                message,
+                "Save",
+                "Cancel",
+                "Discard");
+            if (choice == 1) return false;
+            if (choice == 0) SaveCurrentStageToJson();
+            return true;
+        }
+
         private void LoadStageIntoEditor(int stageNumber, bool clearUndo)
         {
-            _stageNumber = Mathf.Max(1, stageNumber);
+            if (_currentDatabase == null || _currentDatabase.Count == 0)
+            {
+                _stageNumber = 0;
+                _jumpStageInput = "1";
+                _level = null;
+                _selectedStrandId = -1;
+                _dirty = false;
+                _previewStep = 0;
+                if (clearUndo)
+                {
+                    _undoStack.Clear();
+                    _redoStack.Clear();
+                }
+                CleanupGamePreview();
+                return;
+            }
+
+            _stageNumber = Mathf.Clamp(stageNumber, 1, _currentDatabase.Count);
             _jumpStageInput = _stageNumber.ToString();
 
-            LevelCatalog.ClearCache(_stageNumber);
-            LevelData src = LevelCatalog.GetLevel(_stageNumber);
+            TextAsset asset = _currentDatabase.GetLevelAsset(_stageNumber - 1);
+            LevelData src = LevelCatalog.ParseLevelAsset(asset, _stageNumber) ?? new LevelData(_stageNumber, $"Stage {_stageNumber}", FixedLives);
             _level = CloneLevelData(src);
             _level.maxLives = FixedLives;
 
@@ -1076,175 +1499,322 @@ namespace UntangleCat.Editor
 
         private void TrySwitchStage(int nextStage)
         {
-            if (_dirty)
-            {
-                int choice = EditorUtility.DisplayDialogComplex(
-                    "Unsaved Changes",
-                    $"Stage #{_stageNumber} has unsaved changes. Save before switching to Stage #{nextStage}?",
-                    "Save & Switch",
-                    "Cancel",
-                    "Discard Changes");
-                if (choice == 1) return;
-                if (choice == 0) SaveCurrentStageToJson();
-            }
+            if (_currentDatabase == null || _currentDatabase.Count == 0) return;
+            if (!ConfirmOrSaveDirtyChanges($"Stage #{_stageNumber} has unsaved changes. Save before switching to Stage #{nextStage}?")) return;
             LoadStageIntoEditor(nextStage, clearUndo: true);
         }
 
         private void CreateNewStage()
         {
-            if (_dirty)
-            {
-                int choice = EditorUtility.DisplayDialogComplex(
-                    "Unsaved Changes",
-                    $"Save changes to Stage #{_stageNumber} before creating a new stage?",
-                    "Save",
-                    "Cancel",
-                    "Discard");
-                if (choice == 1) return;
-                if (choice == 0) SaveCurrentStageToJson();
-            }
+            if (_currentDatabase == null) return;
+            if (!ConfirmOrSaveDirtyChanges($"Save changes to Stage #{_stageNumber} before creating a new stage?")) return;
 
-            int nextStage = LevelCatalog.TotalStages + 1;
-            _stageNumber = nextStage;
-            _jumpStageInput = _stageNumber.ToString();
-            _gridCols = 7;
-            _gridRows = 7;
-            _level = new LevelData(nextStage, $"Stage {nextStage}", FixedLives)
+            int nextStage = _currentDatabase.Count + 1;
+            var newLevel = new LevelData(nextStage, $"Stage {nextStage}", FixedLives)
             {
-                gridCols = _gridCols,
-                gridRows = _gridRows
+                gridCols = 7,
+                gridRows = 7
             };
-            _selectedStrandId = -1;
-            _undoStack.Clear();
-            _redoStack.Clear();
-            _previewStep = 0;
-            SaveCurrentStageToJson();
-            RecomputeValidation();
+
+            TextAsset created = CreateStageJsonAsset(_currentDatabase, newLevel, nextStage);
+            _currentDatabase.AddLevel(created);
+            AssetDatabase.SaveAssets();
+
+            RefreshStageNamesCache();
+            if (_currentDatabase == LevelCatalog.ActiveDatabase)
+            {
+                LevelCatalog.ClearCache();
+            }
+            LoadStageIntoEditor(nextStage, clearUndo: true);
         }
 
         private void SaveCurrentStageToJson()
         {
-            if (_level == null) return;
-            EnsureLevelsFolderExists();
+            if (_level == null || _currentDatabase == null || _currentDatabase.Count == 0) return;
+
             _level.stageNumber = _stageNumber;
             _level.maxLives = FixedLives;
             _level.gridCols = _gridCols;
             _level.gridRows = _gridRows;
 
-            string path = GetJsonAssetPath(_stageNumber);
-            string json = JsonUtility.ToJson(_level, true);
-            File.WriteAllText(path, json);
-            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
-            LevelCatalog.ClearCache(_stageNumber);
+            TextAsset currentAsset = _currentDatabase.GetLevelAsset(_stageNumber - 1);
+            string path = currentAsset != null ? AssetDatabase.GetAssetPath(currentAsset) : string.Empty;
+            if (string.IsNullOrEmpty(path))
+            {
+                TextAsset created = CreateStageJsonAsset(_currentDatabase, _level, _stageNumber);
+                var updated = new List<TextAsset>(_currentDatabase.Levels);
+                if (_stageNumber - 1 < updated.Count) updated[_stageNumber - 1] = created;
+                _currentDatabase.ReplaceAll(updated);
+                AssetDatabase.SaveAssets();
+            }
+            else
+            {
+                string json = JsonUtility.ToJson(_level, true);
+                File.WriteAllText(path, json);
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            }
+
+            if (_stageNumber - 1 < _stageNamesCache.Count)
+            {
+                _stageNamesCache[_stageNumber - 1] = _level.stageName;
+            }
+            else
+            {
+                RefreshStageNamesCache();
+            }
+
+            if (_currentDatabase == LevelCatalog.ActiveDatabase)
+            {
+                LevelCatalog.ClearCache(_stageNumber);
+            }
             _dirty = false;
 
-            if (Application.isPlaying && GameManager.Instance != null && GameManager.CurrentStageStatic == _stageNumber)
+            if (Application.isPlaying && GameManager.Instance != null &&
+                LevelCatalog.ActiveDatabase == _currentDatabase &&
+                GameManager.CurrentStageStatic == _stageNumber)
             {
                 GameManager.Instance.LoadStage(_stageNumber);
             }
         }
 
-        private void LocateCurrentStageFile()
+        private void MoveStageInCurrentDatabase(int delta)
         {
-            string path = GetJsonAssetPath(_stageNumber);
-            if (!File.Exists(path))
+            if (_currentDatabase == null || _currentDatabase.Count < 2 || _level == null) return;
+            int fromIdx = _stageNumber - 1;
+            int toIdx = Mathf.Clamp(fromIdx + delta, 0, _currentDatabase.Count - 1);
+            if (fromIdx == toIdx) return;
+
+            if (_dirty) SaveCurrentStageToJson();
+
+            _currentDatabase.MoveLevel(fromIdx, toIdx);
+            SyncStageNumbersInDatabase(_currentDatabase);
+            AssetDatabase.SaveAssets();
+            RefreshStageNamesCache();
+
+            if (_currentDatabase == LevelCatalog.ActiveDatabase)
             {
-                if (EditorUtility.DisplayDialog(
-                    "No Custom JSON Yet",
-                    $"Stage #{_stageNumber} is currently using built-in code.\nSave it to {path} so you can locate & edit the file?",
-                    "Save JSON File",
-                    "Cancel"))
+                LevelCatalog.ClearCache();
+            }
+            LoadStageIntoEditor(toIdx + 1, clearUndo: true);
+        }
+
+        private void DuplicateCurrentStageInDatabase()
+        {
+            if (_currentDatabase == null || _level == null) return;
+            if (_dirty) SaveCurrentStageToJson();
+
+            int insertIdx = _stageNumber;
+            LevelData copy = CloneLevelData(_level);
+            copy.stageName = $"{_level.stageName} Copy";
+            copy.gridCols = _gridCols;
+            copy.gridRows = _gridRows;
+
+            TextAsset newAsset = CreateStageJsonAsset(_currentDatabase, copy, insertIdx + 1);
+            _currentDatabase.InsertLevel(insertIdx, newAsset);
+            SyncStageNumbersInDatabase(_currentDatabase);
+            AssetDatabase.SaveAssets();
+            RefreshStageNamesCache();
+
+            if (_currentDatabase == LevelCatalog.ActiveDatabase)
+            {
+                LevelCatalog.ClearCache();
+            }
+            LoadStageIntoEditor(insertIdx + 1, clearUndo: true);
+        }
+
+        private void ShowTargetDatabaseMenu(bool moveFromCurrent)
+        {
+            RefreshDatabaseList();
+            var menu = new GenericMenu();
+            int count = 0;
+            for (int i = 0; i < _allDatabasesCache.Count; i++)
+            {
+                LevelDatabase target = _allDatabasesCache[i];
+                if (target == _currentDatabase) continue;
+                count++;
+                string label = $"{target.DisplayName} ({target.Count} levels)";
+                menu.AddItem(new GUIContent(label), false, () => CopyOrMoveStageToDatabase(target, moveFromCurrent));
+            }
+            if (count == 0)
+            {
+                menu.AddDisabledItem(new GUIContent("No other databases (click '+ New DB' first)"));
+            }
+            menu.ShowAsContext();
+        }
+
+        private void CopyOrMoveStageToDatabase(LevelDatabase targetDb, bool moveFromCurrent)
+        {
+            if (targetDb == null || targetDb == _currentDatabase || _level == null || _currentDatabase == null) return;
+            string verb = moveFromCurrent ? "moving" : "copying";
+            if (!ConfirmOrSaveDirtyChanges($"Save changes to Stage #{_stageNumber} before {verb} to '{targetDb.DisplayName}'?")) return;
+
+            int srcIdx = _stageNumber - 1;
+            TextAsset srcAsset = _currentDatabase.GetLevelAsset(srcIdx);
+            string srcPath = srcAsset != null ? AssetDatabase.GetAssetPath(srcAsset) : string.Empty;
+
+            LevelData dataCopy = CloneLevelData(_level);
+            dataCopy.gridCols = _gridCols;
+            dataCopy.gridRows = _gridRows;
+            int targetStageNum = targetDb.Count + 1;
+            dataCopy.stageNumber = targetStageNum;
+
+            TextAsset destAsset = CreateStageJsonAsset(targetDb, dataCopy, targetStageNum);
+            targetDb.AddLevel(destAsset);
+
+            if (moveFromCurrent)
+            {
+                _currentDatabase.RemoveAt(srcIdx);
+                if (srcAsset != null && !string.IsNullOrEmpty(srcPath) && !IsAssetReferencedByOtherDatabase(srcAsset, _currentDatabase))
                 {
-                    SaveCurrentStageToJson();
+                    AssetDatabase.DeleteAsset(srcPath);
                 }
-                else
-                {
-                    return;
-                }
+                SyncStageNumbersInDatabase(_currentDatabase);
             }
 
-            var obj = AssetDatabase.LoadAssetAtPath<UnityEngine.Object>(path);
-            if (obj != null)
+            AssetDatabase.SaveAssets();
+            RefreshStageNamesCache();
+            LevelCatalog.ClearCache();
+
+            if (moveFromCurrent)
             {
-                Selection.activeObject = obj;
-                EditorGUIUtility.PingObject(obj);
+                int nextStage = Mathf.Clamp(_stageNumber, 1, Mathf.Max(1, _currentDatabase.Count));
+                LoadStageIntoEditor(nextStage, clearUndo: true);
+            }
+
+            EditorUtility.DisplayDialog(
+                moveFromCurrent ? "Stage Moved" : "Stage Copied",
+                $"{(moveFromCurrent ? "Moved" : "Copied")} '{dataCopy.stageName}' to '{targetDb.DisplayName}' as Stage #{targetStageNum}.",
+                "OK");
+        }
+
+        private void LocateCurrentStageFile()
+        {
+            if (_currentDatabase == null || _stageNumber < 1) return;
+            TextAsset asset = _currentDatabase.GetLevelAsset(_stageNumber - 1);
+            if (asset != null)
+            {
+                Selection.activeObject = asset;
+                EditorGUIUtility.PingObject(asset);
             }
         }
 
         private void RevertOrResetStage()
         {
-            if (EditorUtility.DisplayDialog("Revert Stage", $"Reload Stage #{_stageNumber} from saved state (discard unsaved edits)?", "Revert", "Cancel"))
+            if (_currentDatabase == null || _level == null) return;
+            if (EditorUtility.DisplayDialog("Revert Stage", $"Reload Stage #{_stageNumber} from saved JSON (discard unsaved edits)?", "Revert", "Cancel"))
             {
                 LoadStageIntoEditor(_stageNumber, clearUndo: false);
             }
         }
 
-        private void DeleteJsonOverride()
+        private void PromptDeleteCurrentStage()
         {
-            string path = GetJsonAssetPath(_stageNumber);
-            if (File.Exists(path) && EditorUtility.DisplayDialog(
-                "Delete JSON Override",
-                $"Delete {path} and revert Stage #{_stageNumber} back to built-in C# definition?",
-                "Delete JSON",
-                "Cancel"))
-            {
-                AssetDatabase.DeleteAsset(path);
-                LevelCatalog.ClearCache(_stageNumber);
-                LoadStageIntoEditor(_stageNumber, clearUndo: true);
-            }
-        }
+            if (_currentDatabase == null || _level == null || _stageNumber < 1) return;
+            int idx = _stageNumber - 1;
+            TextAsset asset = _currentDatabase.GetLevelAsset(idx);
+            string assetPath = asset != null ? AssetDatabase.GetAssetPath(asset) : string.Empty;
+            bool sharedElsewhere = asset != null && IsAssetReferencedByOtherDatabase(asset, _currentDatabase);
 
-        private void DeleteTrailingCustomStage()
-        {
-            string path = GetJsonAssetPath(_stageNumber);
-            if (File.Exists(path) && EditorUtility.DisplayDialog(
-                "Delete Custom Stage",
-                $"Permanently delete Stage #{_stageNumber} ({path})?",
-                "Delete",
-                "Cancel"))
-            {
-                AssetDatabase.DeleteAsset(path);
-                LevelCatalog.ClearCache();
-                LoadStageIntoEditor(_stageNumber - 1, clearUndo: true);
-            }
-        }
+            string msg = sharedElsewhere
+                ? $"Remove Stage #{_stageNumber} ('{_level.stageName}') from '{_currentDatabase.DisplayName}'?\n(The JSON file is also used by another database, so it will remain on disk.)"
+                : $"Remove Stage #{_stageNumber} ('{_level.stageName}') from '{_currentDatabase.DisplayName}' and delete its JSON file?\n{assetPath}";
 
-        private void ExportAllBuiltInToJson()
-        {
-            EnsureLevelsFolderExists();
-            for (int s = 1; s <= LevelCatalog.BuiltInStageCount; s++)
+            if (!EditorUtility.DisplayDialog("Delete Stage", msg, "Delete", "Cancel")) return;
+
+            _currentDatabase.RemoveAt(idx);
+            if (!sharedElsewhere && !string.IsNullOrEmpty(assetPath))
             {
-                string path = GetJsonAssetPath(s);
-                LevelData lvl = LevelCatalog.GetBuiltInLevel(s);
-                lvl.maxLives = FixedLives;
-                InferGridSize(lvl, out int cols, out int rows);
-                lvl.gridCols = cols;
-                lvl.gridRows = rows;
-                File.WriteAllText(path, JsonUtility.ToJson(lvl, true));
+                AssetDatabase.DeleteAsset(assetPath);
             }
-            AssetDatabase.Refresh();
+            SyncStageNumbersInDatabase(_currentDatabase);
+            AssetDatabase.SaveAssets();
+            RefreshStageNamesCache();
             LevelCatalog.ClearCache();
+
+            int nextStage = Mathf.Clamp(_stageNumber, 1, Mathf.Max(1, _currentDatabase.Count));
+            LoadStageIntoEditor(nextStage, clearUndo: true);
+        }
+
+        private void SyncFilenamesInCurrentDatabase()
+        {
+            if (_currentDatabase == null || _currentDatabase.Count == 0) return;
+            if (!ConfirmOrSaveDirtyChanges("Save current changes before syncing filenames?")) return;
+
+            string dbFolder = GetDatabaseFolder(_currentDatabase);
+            EnsureFolderExists(dbFolder);
+
+            // Two-pass rename avoids collisions when swapping Level_001 and Level_002
+            var tempPaths = new List<string>(_currentDatabase.Count);
+            for (int i = 0; i < _currentDatabase.Count; i++)
+            {
+                TextAsset asset = _currentDatabase.GetLevelAsset(i);
+                string curPath = asset != null ? AssetDatabase.GetAssetPath(asset) : string.Empty;
+                if (string.IsNullOrEmpty(curPath))
+                {
+                    tempPaths.Add(string.Empty);
+                    continue;
+                }
+                string tmpName = $"__tmp_sync_{i:000}_{Guid.NewGuid().ToString("N").Substring(0, 6)}";
+                string tmpPath = $"{Path.GetDirectoryName(curPath).Replace('\\', '/')}/{tmpName}.json";
+                AssetDatabase.RenameAsset(curPath, tmpName);
+                tempPaths.Add(tmpPath);
+            }
+
+            for (int i = 0; i < tempPaths.Count; i++)
+            {
+                string tmpPath = tempPaths[i];
+                if (string.IsNullOrEmpty(tmpPath)) continue;
+                string targetPath = $"{dbFolder}/Level_{(i + 1):000}.json";
+                if (!string.Equals(Path.GetDirectoryName(tmpPath).Replace('\\', '/'), dbFolder, StringComparison.OrdinalIgnoreCase))
+                {
+                    AssetDatabase.MoveAsset(tmpPath, targetPath);
+                }
+                else
+                {
+                    AssetDatabase.RenameAsset(tmpPath, $"Level_{(i + 1):000}");
+                }
+            }
+
+            SyncStageNumbersInDatabase(_currentDatabase);
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+            RefreshStageNamesCache();
             LoadStageIntoEditor(_stageNumber, clearUndo: false);
-            EditorUtility.DisplayDialog("Export Complete", $"Exported Levels 001–{LevelCatalog.BuiltInStageCount:000} to {ResourcesLevelsDir}.", "OK");
+            EditorUtility.DisplayDialog("Sync Complete", $"Renamed and synced {_currentDatabase.Count} files in '{_currentDatabase.DisplayName}'.", "OK");
+        }
+
+        private void ValidateCurrentDatabase()
+        {
+            if (_currentDatabase == null) return;
+            if (_dirty) SaveCurrentStageToJson();
+            (int passed, int total) = LevelValidatorMenu.ValidateDatabase(_currentDatabase);
+            EditorUtility.DisplayDialog(
+                "Database Validation",
+                $"Database '{_currentDatabase.DisplayName}':\n{passed} / {total} stages passed solvability & grid alignment.",
+                "OK");
         }
 
         private void PlayCurrentStageInEditor()
         {
-            if (_dirty || _stageNumber > LevelCatalog.BuiltInStageCount)
-            {
-                SaveCurrentStageToJson();
-            }
+            if (_currentDatabase == null) return;
+            if (_dirty) SaveCurrentStageToJson();
 
             if (Application.isPlaying)
             {
+                LevelCatalog.SetActiveDatabase(_currentDatabase);
                 if (GameManager.Instance != null)
                 {
-                    GameManager.Instance.LoadStage(_stageNumber);
+                    GameManager.Instance.LoadStage(Mathf.Max(1, _stageNumber));
                 }
                 return;
             }
 
-            EditorPrefs.SetInt(EditorPlayPrefKey, _stageNumber);
+            string dbPath = AssetDatabase.GetAssetPath(_currentDatabase);
+            if (!string.IsNullOrEmpty(dbPath))
+            {
+                EditorPrefs.SetString(EditorPlayDbPrefKey, dbPath);
+            }
+            EditorPrefs.SetInt(EditorPlayPrefKey, Mathf.Max(1, _stageNumber));
             EditorApplication.isPlaying = true;
         }
 
@@ -2190,17 +2760,105 @@ namespace UntangleCat.Editor
             return string.IsNullOrEmpty(pal.Name) ? $"Color {index + 1}" : pal.Name;
         }
 
-        private static string GetJsonAssetPath(int stageNumber) => $"{ResourcesLevelsDir}/Level_{stageNumber:000}.json";
-
-        private static bool HasJsonFileOnDisk(int stageNumber) => File.Exists(GetJsonAssetPath(stageNumber));
-
-        private static void EnsureLevelsFolderExists()
+        private string SuggestNewDatabaseName()
         {
-            if (!AssetDatabase.IsValidFolder(ResourcesLevelsDir))
+            int index = _allDatabasesCache.Count + 1;
+            string candidate = $"LevelPack_{index}";
+            while (File.Exists($"{LevelsRootDir}/{candidate}.asset"))
             {
-                Directory.CreateDirectory(ResourcesLevelsDir);
-                AssetDatabase.Refresh();
+                index++;
+                candidate = $"LevelPack_{index}";
             }
+            return candidate;
+        }
+
+        private static string SanitizeAssetName(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+            var chars = new List<char>(raw.Length);
+            foreach (char c in raw.Trim())
+            {
+                if (char.IsLetterOrDigit(c) || c == '_' || c == '-')
+                {
+                    chars.Add(c);
+                }
+                else if (c == ' ')
+                {
+                    chars.Add('_');
+                }
+            }
+            return new string(chars.ToArray()).Trim('_');
+        }
+
+        private static string GetDatabaseFolder(LevelDatabase db)
+        {
+            if (db == null) return LevelsRootDir;
+            string dbPath = AssetDatabase.GetAssetPath(db);
+            if (string.IsNullOrEmpty(dbPath)) return LevelsRootDir;
+            string dir = Path.GetDirectoryName(dbPath).Replace('\\', '/');
+            string nameNoExt = Path.GetFileNameWithoutExtension(dbPath);
+            return $"{dir}/{nameNoExt}";
+        }
+
+        private static TextAsset CreateStageJsonAsset(LevelDatabase db, LevelData data, int preferredNumber)
+        {
+            string folder = GetDatabaseFolder(db);
+            EnsureFolderExists(folder);
+            string path = AssetDatabase.GenerateUniqueAssetPath($"{folder}/Level_{preferredNumber:000}.json");
+            data.stageNumber = preferredNumber;
+            data.maxLives = FixedLives;
+            File.WriteAllText(path, JsonUtility.ToJson(data, true));
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            return AssetDatabase.LoadAssetAtPath<TextAsset>(path);
+        }
+
+        private static void SyncStageNumbersInDatabase(LevelDatabase db)
+        {
+            if (db == null) return;
+            for (int i = 0; i < db.Count; i++)
+            {
+                TextAsset asset = db.GetLevelAsset(i);
+                if (asset == null || string.IsNullOrEmpty(asset.text)) continue;
+                string path = AssetDatabase.GetAssetPath(asset);
+                if (string.IsNullOrEmpty(path) || !File.Exists(path)) continue;
+
+                LevelData raw = JsonUtility.FromJson<LevelData>(asset.text);
+                if (raw != null && raw.stageNumber == i + 1) continue;
+
+                LevelData parsed = LevelCatalog.ParseLevelAsset(asset, i + 1);
+                if (parsed == null) continue;
+                File.WriteAllText(path, JsonUtility.ToJson(parsed, true));
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            }
+        }
+
+        private bool IsAssetReferencedByOtherDatabase(TextAsset asset, LevelDatabase excludeDb)
+        {
+            if (asset == null) return false;
+            RefreshDatabaseList();
+            for (int i = 0; i < _allDatabasesCache.Count; i++)
+            {
+                LevelDatabase db = _allDatabasesCache[i];
+                if (db != null && db != excludeDb && db.Contains(asset))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static void EnsureFolderExists(string folderPath)
+        {
+            string normalized = folderPath.Replace('\\', '/').TrimEnd('/');
+            if (AssetDatabase.IsValidFolder(normalized)) return;
+
+            int slash = normalized.LastIndexOf('/');
+            if (slash <= 0) return;
+
+            string parent = normalized.Substring(0, slash);
+            string leaf = normalized.Substring(slash + 1);
+            EnsureFolderExists(parent);
+            AssetDatabase.CreateFolder(parent, leaf);
         }
     }
 }

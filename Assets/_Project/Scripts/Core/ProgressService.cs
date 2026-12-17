@@ -10,7 +10,7 @@ namespace UntangleCat.Core
     public static class ProgressService
     {
         private const string SaveKey = "UntangleCat_Progress_v1";
-        private static int TotalStages => Mathf.Max(30, LevelCatalog.TotalStages);
+        private static int TotalStages => Mathf.Max(1, LevelCatalog.TotalStages);
 
         [Serializable]
         private class ProgressData
@@ -139,18 +139,17 @@ namespace UntangleCat.Core
                 _cached = new ProgressData();
             }
 
-            if (_cached.starsPerStage == null || _cached.starsPerStage.Length != TotalStages)
+            if (_cached.starsPerStage == null || _cached.starsPerStage.Length < TotalStages)
             {
                 int[] resized = new int[TotalStages];
                 if (_cached.starsPerStage != null)
                 {
-                    int copy = Mathf.Min(resized.Length, _cached.starsPerStage.Length);
-                    Array.Copy(_cached.starsPerStage, resized, copy);
+                    Array.Copy(_cached.starsPerStage, resized, _cached.starsPerStage.Length);
                 }
                 _cached.starsPerStage = resized;
             }
 
-            _cached.highestUnlockedStage = Mathf.Clamp(_cached.highestUnlockedStage, 1, TotalStages);
+            _cached.highestUnlockedStage = Mathf.Max(1, _cached.highestUnlockedStage);
         }
 
         private static void Save()

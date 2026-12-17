@@ -1,0 +1,147 @@
+{
+    "stageNumber": 14,
+    "stageName": "Desert Cactus",
+    "maxLives": 3,
+    "gridCols": 7,
+    "gridRows": 7,
+    "gridRx": 0,
+    "gridRy": 0,
+    "strands": [
+        {
+            "id": 0,
+            "colorIndex": 6,
+            "startPos": {
+                "x": -2.4,
+                "y": 0
+            },
+            "controlPos": {
+                "x": 0,
+                "y": 0.666
+            },
+            "endPos": {
+                "x": 2.4,
+                "y": 0
+            },
+            "layerOrder": 0
+        },
+        {
+            "id": 1,
+            "colorIndex": 7,
+            "startPos": {
+                "x": 0,
+                "y": -2.4
+            },
+            "controlPos": {
+                "x": 0.7,
+                "y": 0
+            },
+            "endPos": {
+                "x": 0,
+                "y": 2.4
+            },
+            "layerOrder": 1
+        },
+        {
+            "id": 2,
+            "colorIndex": 8,
+            "startPos": {
+                "x": 0,
+                "y": 0
+            },
+            "controlPos": {
+                "x": -0.8,
+                "y": -0.74
+            },
+            "endPos": {
+                "x": -1.6,
+                "y": 0
+            },
+            "layerOrder": 2
+        },
+        {
+            "id": 3,
+            "colorIndex": 9,
+            "startPos": {
+                "x": -0.8,
+                "y": 0
+            },
+            "controlPos": {
+                "x": 0.4,
+                "y": 1.7
+            },
+            "endPos": {
+                "x": 1.6,
+                "y": 0
+            },
+            "layerOrder": 3
+        },
+        {
+            "id": 4,
+            "colorIndex": 0,
+            "startPos": {
+                "x": 0,
+                "y": 0.8
+            },
+            "controlPos": {
+                "x": 1.7,
+                "y": -0.4
+            },
+            "endPos": {
+                "x": 0,
+                "y": -1.6
+            },
+            "layerOrder": 4
+        },
+        {
+            "id": 5,
+            "colorIndex": 1,
+            "startPos": {
+                "x": 0.8,
+                "y": 0
+            },
+            "controlPos": {
+                "x": 1.0618762,
+                "y": 1.130938
+            },
+            "endPos": {
+                "x": 0,
+                "y": 1.6
+            },
+            "layerOrder": 5
+        },
+        {
+            "id": 6,
+            "colorIndex": 2,
+            "startPos": {
+                "x": 0.8,
+                "y": 0.8
+            },
+            "controlPos": {
+                "x": 1.2641007,
+                "y": 4.096151
+            },
+            "endPos": {
+                "x": -1.6,
+                "y": 2.4
+            },
+            "layerOrder": 6
+        },
+        {
+            "id": 7,
+            "colorIndex": 3,
+            "startPos": {
+                "x": 0.8,
+                "y": 2.4
+            },
+            "controlPos": {
+                "x": 4.38543,
+                "y": 1.5141721
+            },
+            "endPos": {
+                "x": 2.4,
+                "y": -1.6
+            },
+            "layerOrder": 7
+        }
+    ]
+}

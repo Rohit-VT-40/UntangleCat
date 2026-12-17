@@ -15,6 +15,9 @@ namespace UntangleCat.Data
     {
         public static GameSettings Active { get; private set; }
 
+        [Header("Level Database")]
+        public LevelDatabase activeLevelDatabase;
+
         [Header("Performance & Display")]
         [Range(30, 120)] public int targetFrameRate = 60;
         [Range(0, 2)] public int vSyncCount = 0;
@@ -135,6 +138,17 @@ namespace UntangleCat.Data
             Screen.orientation = screenOrientation;
             YarnView.ActiveStyle = yarnRenderStyle;
             YarnColorPalette.SetActivePalettes(yarnPalettes);
+            LevelCatalog.SetActiveDatabase(activeLevelDatabase);
         }
+
+#if UNITY_EDITOR
+        private void OnValidate()
+        {
+            if (Application.isPlaying && Active == this)
+            {
+                LevelCatalog.SetActiveDatabase(activeLevelDatabase);
+            }
+        }
+#endif
     }
 }

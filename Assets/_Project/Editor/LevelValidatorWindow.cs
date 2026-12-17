@@ -7,42 +7,93 @@ using UntangleCat.Data;
 namespace UntangleCat.Editor
 {
     /// <summary>
-    /// Editor utility to validate that all 30 stages in LevelCatalog are solvable,
+    /// Editor utility to validate that stages in LevelDatabases are solvable,
     /// cleanly aligned to board grid dots, and have zero duplicate cat placements.
     /// </summary>
     public static class LevelValidatorMenu
     {
-        [MenuItem("Tools/UntangleCat/Validate All 30 Levels")]
-        public static void ValidateAllLevels()
+        [MenuItem("Tools/UntangleCat/Validate Active Database")]
+        public static void ValidateActiveDatabase()
         {
-            var levels = LevelCatalog.GetAllLevels();
+            LevelCatalog.ClearCache();
+            LevelDatabase activeDb = LevelCatalog.ResolveDatabase();
+            if (activeDb == null)
+            {
+                EditorUtility.DisplayDialog("UntangleCat Level Validator", "No active LevelDatabase found.", "OK");
+                return;
+            }
+
+            (int passed, int total) = ValidateDatabase(activeDb);
+            EditorUtility.DisplayDialog(
+                "UntangleCat Level Validator",
+                $"Database '{activeDb.DisplayName}':\n{passed} / {total} stages passed solvability & grid alignment.",
+                "OK");
+        }
+
+        [MenuItem("Tools/UntangleCat/Validate All Level Databases")]
+        public static void ValidateAllDatabases()
+        {
+            string[] guids = AssetDatabase.FindAssets("t:LevelDatabase");
+            if (guids.Length == 0)
+            {
+                EditorUtility.DisplayDialog("UntangleCat Level Validator", "No LevelDatabase assets found in project.", "OK");
+                return;
+            }
+
+            int totalPassed = 0;
+            int totalLevels = 0;
+            for (int i = 0; i < guids.Length; i++)
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guids[i]);
+                LevelDatabase db = AssetDatabase.LoadAssetAtPath<LevelDatabase>(path);
+                if (db == null) continue;
+
+                (int passed, int count) = ValidateDatabase(db);
+                totalPassed += passed;
+                totalLevels += count;
+            }
+
+            EditorUtility.DisplayDialog(
+                "UntangleCat Level Validator",
+                $"Validated {guids.Length} database(s):\n{totalPassed} / {totalLevels} stages passed solvability & grid alignment.",
+                "OK");
+        }
+
+        public static (int passed, int total) ValidateDatabase(LevelDatabase db)
+        {
             int passed = 0;
+            int total = db.Count;
             var order = new List<int>();
 
-            for (int i = 0; i < levels.Count; i++)
+            for (int i = 0; i < total; i++)
             {
-                LevelData lvl = levels[i];
+                int stageNum = i + 1;
+                TextAsset asset = db.GetLevelAsset(i);
+                LevelData lvl = LevelCatalog.ParseLevelAsset(asset, stageNum);
+                if (lvl == null)
+                {
+                    Debug.LogError($"[UntangleCat] [{db.DisplayName}] Stage #{stageNum} FAILED! Missing or invalid JSON asset.");
+                    continue;
+                }
+
                 bool solvable = BlockingSolver.IsLevelSolvable(lvl, order);
                 bool gridOk = VerifyGridDots(lvl, out string gridErr);
 
                 if (solvable && gridOk)
                 {
                     passed++;
-                    Debug.Log($"[UntangleCat] Stage #{lvl.stageNumber} '{lvl.stageName}' OK ({lvl.strands.Count} yarns, grid-aligned).");
+                    Debug.Log($"[UntangleCat] [{db.DisplayName}] Stage #{lvl.stageNumber} '{lvl.stageName}' OK ({lvl.strands.Count} yarns, grid-aligned).");
                 }
                 else
                 {
-                    Debug.LogError($"[UntangleCat] Stage #{lvl.stageNumber} '{lvl.stageName}' FAILED! Solvable={solvable}, GridOk={gridOk} {gridErr}");
+                    Debug.LogError($"[UntangleCat] [{db.DisplayName}] Stage #{lvl.stageNumber} '{lvl.stageName}' FAILED! Solvable={solvable}, GridOk={gridOk} {gridErr}");
                 }
             }
 
-            EditorUtility.DisplayDialog(
-                "UntangleCat Level Validator",
-                $"Validated {levels.Count} stages:\n{passed} / {levels.Count} passed solvability & grid alignment.",
-                "OK");
+            return (passed, total);
         }
 
-        private static bool VerifyGridDots(LevelData lvl, out string error)
+        public static bool VerifyGridDots(LevelData lvl, out string error)
         {
             var seen = new HashSet<(int, int)>();
             foreach (YarnStrandData s in lvl.strands)
@@ -76,17 +127,19 @@ namespace UntangleCat.Editor
             return Vector2.Distance(pos, snapped) < 0.001f;
         }
 
-        [MenuItem("Tools/UntangleCat/Unlock All 30 Stages (Test)")]
+        [MenuItem("Tools/UntangleCat/Unlock All Stages (Test)")]
         public static void UnlockAllStages()
         {
-            for (int i = 1; i <= LevelCatalog.TotalStages; i++)
+            int total = LevelCatalog.TotalStages;
+            if (total <= 0) return;
+            for (int i = 1; i <= total; i++)
             {
                 if (ProgressService.GetStars(i) == 0)
                 {
                     ProgressService.RecordStageClear(i, 3);
                 }
             }
-            Debug.Log("[UntangleCat] Unlocked all 30 stages for testing.");
+            Debug.Log($"[UntangleCat] Unlocked all {total} stages in active database for testing.");
         }
 
         [MenuItem("Tools/UntangleCat/Reset Save Progress")]

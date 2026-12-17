@@ -1,0 +1,164 @@
+{
+    "stageNumber": 20,
+    "stageName": "Treble Clef",
+    "maxLives": 3,
+    "gridCols": 7,
+    "gridRows": 7,
+    "gridRx": 0,
+    "gridRy": 0,
+    "strands": [
+        {
+            "id": 0,
+            "colorIndex": 6,
+            "startPos": {
+                "x": -2.4,
+                "y": 1.6
+            },
+            "controlPos": {
+                "x": -0.24000001,
+                "y": 1.9200001
+            },
+            "endPos": {
+                "x": 2.4,
+                "y": 1.6
+            },
+            "layerOrder": 0
+        },
+        {
+            "id": 1,
+            "colorIndex": 5,
+            "startPos": {
+                "x": -2.4,
+                "y": 0
+            },
+            "controlPos": {
+                "x": 0,
+                "y": 0.16000001
+            },
+            "endPos": {
+                "x": 2.4,
+                "y": 0
+            },
+            "layerOrder": 1
+        },
+        {
+            "id": 2,
+            "colorIndex": 7,
+            "startPos": {
+                "x": -2.4,
+                "y": -0.8
+            },
+            "controlPos": {
+                "x": 0,
+                "y": -0.64000005
+            },
+            "endPos": {
+                "x": 2.4,
+                "y": -0.8
+            },
+            "layerOrder": 2
+        },
+        {
+            "id": 3,
+            "colorIndex": 3,
+            "startPos": {
+                "x": 0,
+                "y": -2.4
+            },
+            "controlPos": {
+                "x": -1.4399999,
+                "y": 0
+            },
+            "endPos": {
+                "x": 0,
+                "y": 2.4
+            },
+            "layerOrder": 3
+        },
+        {
+            "id": 4,
+            "colorIndex": 1,
+            "startPos": {
+                "x": 0.8,
+                "y": 2.4
+            },
+            "controlPos": {
+                "x": 1.9200001,
+                "y": 1.6
+            },
+            "endPos": {
+                "x": 0.8,
+                "y": 0.8
+            },
+            "layerOrder": 4
+        },
+        {
+            "id": 5,
+            "colorIndex": 0,
+            "startPos": {
+                "x": -0.8,
+                "y": 0
+            },
+            "controlPos": {
+                "x": -1.9200001,
+                "y": -0.48000002
+            },
+            "endPos": {
+                "x": 0.8,
+                "y": -1.6
+            },
+            "layerOrder": 5
+        },
+        {
+            "id": 6,
+            "colorIndex": 2,
+            "startPos": {
+                "x": 1.6,
+                "y": -0.8
+            },
+            "controlPos": {
+                "x": 1.4399999,
+                "y": 0.16000001
+            },
+            "endPos": {
+                "x": 0.8,
+                "y": 0
+            },
+            "layerOrder": 6
+        },
+        {
+            "id": 7,
+            "colorIndex": 4,
+            "startPos": {
+                "x": -0.8,
+                "y": -2.4
+            },
+            "controlPos": {
+                "x": -1.7600001,
+                "y": -2.72
+            },
+            "endPos": {
+                "x": -1.6,
+                "y": -1.6
+            },
+            "layerOrder": 7
+        },
+        {
+            "id": 8,
+            "colorIndex": 8,
+            "startPos": {
+                "x": -1.6,
+                "y": 1.6
+            },
+            "controlPos": {
+                "x": 0.64000005,
+                "y": 1.2800001
+            },
+            "endPos": {
+                "x": 1.6,
+                "y": -2.4
+            },
+            "layerOrder": 8
+        }
+    ]
+}

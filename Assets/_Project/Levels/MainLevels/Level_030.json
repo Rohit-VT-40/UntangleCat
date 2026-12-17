@@ -1,0 +1,266 @@
+{
+    "stageNumber": 30,
+    "stageName": "Grand Cat Finale",
+    "maxLives": 3,
+    "gridCols": 11,
+    "gridRows": 9,
+    "gridRx": 0,
+    "gridRy": 0,
+    "strands": [
+        {
+            "id": 0,
+            "colorIndex": 4,
+            "startPos": {
+                "x": -4,
+                "y": 0
+            },
+            "controlPos": {
+                "x": 0,
+                "y": 0.94499993
+            },
+            "endPos": {
+                "x": 4,
+                "y": 0
+            },
+            "layerOrder": 0
+        },
+        {
+            "id": 1,
+            "colorIndex": 5,
+            "startPos": {
+                "x": 0,
+                "y": -3.2
+            },
+            "controlPos": {
+                "x": 0.7,
+                "y": 0
+            },
+            "endPos": {
+                "x": 0,
+                "y": 3.2
+            },
+            "layerOrder": 1
+        },
+        {
+            "id": 2,
+            "colorIndex": 6,
+            "startPos": {
+                "x": 0,
+                "y": 0.8
+            },
+            "controlPos": {
+                "x": 1.8546624,
+                "y": 1.4186496
+            },
+            "endPos": {
+                "x": 3.2,
+                "y": 0
+            },
+            "layerOrder": 2
+        },
+        {
+            "id": 3,
+            "colorIndex": 7,
+            "startPos": {
+                "x": 0.8,
+                "y": 0.8
+            },
+            "controlPos": {
+                "x": -0.86660254,
+                "y": -1.2669872
+            },
+            "endPos": {
+                "x": -3.2,
+                "y": 0
+            },
+            "layerOrder": 3
+        },
+        {
+            "id": 4,
+            "colorIndex": 8,
+            "startPos": {
+                "x": 0,
+                "y": 0
+            },
+            "controlPos": {
+                "x": -1.2,
+                "y": -1.05
+            },
+            "endPos": {
+                "x": -2.4,
+                "y": 0
+            },
+            "layerOrder": 4
+        },
+        {
+            "id": 5,
+            "colorIndex": 9,
+            "startPos": {
+                "x": 2.4,
+                "y": 0.8
+            },
+            "controlPos": {
+                "x": 0.80852985,
+                "y": -1.0213244
+            },
+            "endPos": {
+                "x": -1.6,
+                "y": -0.8
+            },
+            "layerOrder": 5
+        },
+        {
+            "id": 6,
+            "colorIndex": 0,
+            "startPos": {
+                "x": -0.8,
+                "y": -0.8
+            },
+            "controlPos": {
+                "x": 0.9333947,
+                "y": -0.9335784
+            },
+            "endPos": {
+                "x": 2.4,
+                "y": 0
+            },
+            "layerOrder": 6
+        },
+        {
+            "id": 7,
+            "colorIndex": 1,
+            "startPos": {
+                "x": 0,
+                "y": -0.8
+            },
+            "controlPos": {
+                "x": -1.7,
+                "y": 0.8000001
+            },
+            "endPos": {
+                "x": 0,
+                "y": 2.4
+            },
+            "layerOrder": 7
+        },
+        {
+            "id": 8,
+            "colorIndex": 2,
+            "startPos": {
+                "x": 0.8,
+                "y": -0.8
+            },
+            "controlPos": {
+                "x": 2.4961507,
+                "y": 2.0641007
+            },
+            "endPos": {
+                "x": -0.8,
+                "y": 1.6
+            },
+            "layerOrder": 8
+        },
+        {
+            "id": 9,
+            "colorIndex": 3,
+            "startPos": {
+                "x": 1.6,
+                "y": 0.8
+            },
+            "controlPos": {
+                "x": 1.2695743,
+                "y": 2.1391485
+            },
+            "endPos": {
+                "x": 0,
+                "y": 1.6
+            },
+            "layerOrder": 9
+        },
+        {
+            "id": 10,
+            "colorIndex": 4,
+            "startPos": {
+                "x": -4,
+                "y": 3.2
+            },
+            "controlPos": {
+                "x": -1.6575379,
+                "y": 2.342462
+            },
+            "endPos": {
+                "x": -0.8,
+                "y": 0
+            },
+            "layerOrder": 10
+        },
+        {
+            "id": 11,
+            "colorIndex": 5,
+            "startPos": {
+                "x": -3.2,
+                "y": 3.2
+            },
+            "controlPos": {
+                "x": -2.7424622,
+                "y": 1.2575378
+            },
+            "endPos": {
+                "x": -0.8,
+                "y": 0.8
+            },
+            "layerOrder": 11
+        },
+        {
+            "id": 12,
+            "colorIndex": 6,
+            "startPos": {
+                "x": 4,
+                "y": 3.2
+            },
+            "controlPos": {
+                "x": 2.8695743,
+                "y": 1.4608517
+            },
+            "endPos": {
+                "x": 0.8,
+                "y": 1.6
+            },
+            "layerOrder": 12
+        },
+        {
+            "id": 13,
+            "colorIndex": 7,
+            "startPos": {
+                "x": 3.2,
+                "y": 2.4
+            },
+            "controlPos": {
+                "x": 1.9304259,
+                "y": 2.9391484
+            },
+            "endPos": {
+                "x": 1.6,
+                "y": 1.6
+            },
+            "layerOrder": 13
+        },
+        {
+            "id": 14,
+            "colorIndex": 8,
+            "startPos": {
+                "x": 2.4,
+                "y": 2.4
+            },
+            "controlPos": {
+                "x": 0,
+                "y": 5.4
+            },
+            "endPos": {
+                "x": -2.4,
+                "y": 2.4
+            },
+            "layerOrder": 14
+        }
+    ]
+}

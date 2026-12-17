@@ -1,0 +1,113 @@
+{
+    "stageNumber": 5,
+    "stageName": "Purrfect Heart",
+    "maxLives": 3,
+    "gridCols": 7,
+    "gridRows": 5,
+    "gridRx": 0,
+    "gridRy": 0,
+    "strands": [
+        {
+            "id": 0,
+            "colorIndex": 2,
+            "startPos": {
+                "x": -2.4,
+                "y": 0
+            },
+            "controlPos": {
+                "x": 0,
+                "y": 0.54
+            },
+            "endPos": {
+                "x": 2.4,
+                "y": 0
+            },
+            "layerOrder": 0
+        },
+        {
+            "id": 1,
+            "colorIndex": 3,
+            "startPos": {
+                "x": 0,
+                "y": -1.6
+            },
+            "controlPos": {
+                "x": 0,
+                "y": 0
+            },
+            "endPos": {
+                "x": 0,
+                "y": 1.6
+            },
+            "layerOrder": 1
+        },
+        {
+            "id": 2,
+            "colorIndex": 4,
+            "startPos": {
+                "x": 0,
+                "y": 0
+            },
+            "controlPos": {
+                "x": 0.8,
+                "y": 0.6
+            },
+            "endPos": {
+                "x": 1.6,
+                "y": 0
+            },
+            "layerOrder": 2
+        },
+        {
+            "id": 3,
+            "colorIndex": 5,
+            "startPos": {
+                "x": 0.8,
+                "y": 0
+            },
+            "controlPos": {
+                "x": -0.4,
+                "y": -1.7
+            },
+            "endPos": {
+                "x": -1.6,
+                "y": 0
+            },
+            "layerOrder": 3
+        },
+        {
+            "id": 4,
+            "colorIndex": 6,
+            "startPos": {
+                "x": 0,
+                "y": -0.8
+            },
+            "controlPos": {
+                "x": -1.1,
+                "y": 0
+            },
+            "endPos": {
+                "x": 0,
+                "y": 0.8
+            },
+            "layerOrder": 4
+        },
+        {
+            "id": 5,
+            "colorIndex": 7,
+            "startPos": {
+                "x": -0.8,
+                "y": 0
+            },
+            "controlPos": {
+                "x": -1.2641007,
+                "y": 3.2961507
+            },
+            "endPos": {
+                "x": 1.6,
+                "y": 1.6
+            },
+            "layerOrder": 5
+        }
+    ]
+}

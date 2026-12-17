@@ -121,6 +121,17 @@ namespace UntangleCat.Core
             _hud.OnHomePlayClicked += HandleHomePlay;
 
 #if UNITY_EDITOR
+            string editorDbPath = UnityEditor.EditorPrefs.GetString("UntangleCat_EditorPlayDatabasePath", string.Empty);
+            if (!string.IsNullOrEmpty(editorDbPath))
+            {
+                UnityEditor.EditorPrefs.DeleteKey("UntangleCat_EditorPlayDatabasePath");
+                LevelDatabase editorDb = UnityEditor.AssetDatabase.LoadAssetAtPath<LevelDatabase>(editorDbPath);
+                if (editorDb != null)
+                {
+                    LevelCatalog.SetActiveDatabase(editorDb);
+                }
+            }
+
             int testStage = UnityEditor.EditorPrefs.GetInt("UntangleCat_EditorPlayStage", 0);
             if (testStage > 0)
             {
@@ -150,7 +161,8 @@ namespace UntangleCat.Core
         public void LoadStage(int stageNumber)
         {
             StopAllCoroutines();
-            _currentStage = Mathf.Clamp(stageNumber, 1, LevelCatalog.TotalStages);
+            int total = LevelCatalog.TotalStages;
+            _currentStage = total > 0 ? Mathf.Clamp(stageNumber, 1, total) : 1;
             _currentLevel = LevelCatalog.GetLevel(_currentStage);
 
             int fallbackLives = _settings != null ? _settings.defaultMaxLives : _currentLevel.maxLives;
