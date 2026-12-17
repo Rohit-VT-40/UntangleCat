@@ -27,6 +27,11 @@ namespace UntangleCat.Visuals
         private static Sprite _starFilled;
         private static Sprite _heartFilled;
         private static Sprite _lockIcon;
+        private static Sprite _keyIcon;
+        private static Sprite _badgeCircle;
+        private static Sprite _iceOverlay;
+        private static Sprite _iceBadge;
+        private static readonly Sprite[] _digitSprites = new Sprite[10];
         private static Sprite _sparkle;
         private static Texture2D _yarnTexture;
         private static Sprite _dottedBgTile;
@@ -74,6 +79,17 @@ namespace UntangleCat.Visuals
         public static Sprite StarFilled => ResolveSprite(GameSettings.Active != null ? GameSettings.Active.starFilled : null, ref _starFilled, BuildStarSprite);
         public static Sprite HeartFilled => ResolveSprite(GameSettings.Active != null ? GameSettings.Active.heartFilled : null, ref _heartFilled, BuildHeartSprite);
         public static Sprite LockIcon => _lockIcon != null ? _lockIcon : (_lockIcon = BuildLockSprite());
+        public static Sprite KeyIcon => _keyIcon != null ? _keyIcon : (_keyIcon = BuildKeySprite());
+        public static Sprite BadgeCircle => _badgeCircle != null ? _badgeCircle : (_badgeCircle = BuildBadgeCircleSprite());
+        public static Sprite IceOverlay => _iceOverlay != null ? _iceOverlay : (_iceOverlay = BuildIceOverlaySprite());
+        public static Sprite IceBadge => _iceBadge != null ? _iceBadge : (_iceBadge = BuildIceBadgeSprite());
+
+        public static Sprite GetDigitSprite(int digit)
+        {
+            int idx = Mathf.Clamp(digit, 0, _digitSprites.Length - 1);
+            return _digitSprites[idx] != null ? _digitSprites[idx] : (_digitSprites[idx] = BuildDigitSprite(idx));
+        }
+
         public static Sprite Sparkle => ResolveSprite(GameSettings.Active != null ? GameSettings.Active.sparkle : null, ref _sparkle, BuildSparkleSprite);
         public static Texture2D YarnTexture
         {
@@ -474,6 +490,257 @@ namespace UntangleCat.Visuals
                     float d = Mathf.Min(body, Mathf.Min(shackle, Mathf.Min(legL, legR)));
                     float a = SmoothStep(0.03f, -0.03f, d);
                     pixels[y * size + x] = new Color32(255, 255, 255, ToByte(a));
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            return CreateSprite(tex, 96f);
+        }
+
+        private static Sprite BuildBadgeCircleSprite()
+        {
+            const int size = 96;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var pixels = GetPixelBuffer(size * size);
+
+            Color fill = new Color(1f, 0.996f, 0.985f, 1f);
+            Color rim = new Color(0.24f, 0.17f, 0.13f, 1f);
+
+            for (int y = 0; y < size; y++)
+            {
+                float ny = (y + 0.5f) / size * 2f - 1f;
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x + 0.5f) / size * 2f - 1f;
+                    float r = Mathf.Sqrt(nx * nx + ny * ny);
+                    float outerA = SmoothStep(0.92f, 0.85f, r);
+                    float innerMask = SmoothStep(0.77f, 0.71f, r);
+                    Color c = Color.Lerp(rim, fill, innerMask);
+                    c.a = outerA;
+                    pixels[y * size + x] = c;
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            return CreateSprite(tex, 96f);
+        }
+
+        private static Sprite BuildKeySprite()
+        {
+            const int size = 96;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var pixels = GetPixelBuffer(size * size);
+
+            Vector2 bowCenter = new Vector2(-0.28f, 0.28f);
+            Vector2 shaftStart = new Vector2(-0.08f, 0.08f);
+            Vector2 shaftEnd = new Vector2(0.56f, -0.56f);
+
+            for (int y = 0; y < size; y++)
+            {
+                float ny = (y + 0.5f) / size * 2f - 1f;
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x + 0.5f) / size * 2f - 1f;
+                    Vector2 p = new Vector2(nx, ny);
+
+                    float bowRing = Mathf.Abs(Vector2.Distance(p, bowCenter) - 0.24f) - 0.095f;
+                    float shaft = SegmentDist(p, shaftStart, shaftEnd) - 0.075f;
+                    float toothTip = SegmentDist(p, new Vector2(0.47f, -0.47f), new Vector2(0.28f, -0.66f)) - 0.068f;
+                    float toothMid = SegmentDist(p, new Vector2(0.26f, -0.26f), new Vector2(0.11f, -0.41f)) - 0.064f;
+
+                    float d = Mathf.Min(bowRing, Mathf.Min(shaft, Mathf.Min(toothTip, toothMid)));
+                    float a = SmoothStep(0.03f, -0.03f, d);
+                    pixels[y * size + x] = new Color32(255, 255, 255, ToByte(a));
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            return CreateSprite(tex, 96f);
+        }
+
+        private static Sprite BuildIceOverlaySprite()
+        {
+            const int size = 256;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var pixels = GetPixelBuffer(size * size);
+
+            Color glazeColor = new Color(0.56f, 0.86f, 0.99f, 1f);
+            Color rimColor = new Color(0.90f, 0.97f, 1.00f, 1f);
+
+            for (int y = 0; y < size; y++)
+            {
+                float ny = (y + 0.5f) / size * 2f - 1f;
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x + 0.5f) / size * 2f - 1f;
+                    float sdf = CatHeadSdf(nx, ny);
+                    float insideMask = SmoothStep(-0.020f, -0.048f, sdf);
+                    if (insideMask <= 0.001f)
+                    {
+                        pixels[y * size + x] = default;
+                        continue;
+                    }
+
+                    // Crisp frost rim + diagonal crystalline highlights
+                    float rimMask = SmoothStep(-0.15f, -0.035f, sdf);
+                    float streakA = SmoothStep(0.12f, 0.02f, Mathf.Abs((nx + ny) - 0.14f));
+                    float streakB = SmoothStep(0.07f, 0.01f, Mathf.Abs((nx + ny) + 0.40f)) * 0.7f;
+                    float shine = Mathf.Max(streakA, streakB);
+
+                    Color col = Color.Lerp(glazeColor, rimColor, Mathf.Clamp01(rimMask * 0.75f + shine * 0.65f));
+                    float alpha = Mathf.Clamp01(0.32f + rimMask * 0.44f + shine * 0.24f) * insideMask;
+                    col.a = alpha;
+                    pixels[y * size + x] = col;
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            return CreateSprite(tex, 256f);
+        }
+
+        private static Sprite BuildIceBadgeSprite()
+        {
+            const int size = 96;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var pixels = GetPixelBuffer(size * size);
+
+            Color core = new Color(0.03f, 0.56f, 0.85f, 0.96f);
+            Color innerRim = new Color(0.76f, 0.93f, 1.00f, 1f);
+            Color outerBorder = new Color(0.05f, 0.34f, 0.55f, 1f);
+
+            for (int y = 0; y < size; y++)
+            {
+                float ny = (y + 0.5f) / size * 2f - 1f;
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x + 0.5f) / size * 2f - 1f;
+                    float ax = Mathf.Abs(nx);
+                    float ay = Mathf.Abs(ny);
+                    // Vertical-pointed hexagon SDF
+                    float hex = Mathf.Max(ax * 0.866025f + ay * 0.5f, ax) - 0.78f;
+
+                    float outerA = SmoothStep(0.06f, 0.00f, hex);
+                    float rimMask = SmoothStep(-0.04f, -0.09f, hex);
+                    float coreMask = SmoothStep(-0.11f, -0.16f, hex);
+
+                    Color col = Color.Lerp(outerBorder, innerRim, rimMask);
+                    col = Color.Lerp(col, core, coreMask);
+                    col.a *= outerA;
+                    pixels[y * size + x] = col;
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            return CreateSprite(tex, 96f);
+        }
+
+        private static float ArcDistWrapped(Vector2 p, Vector2 center, float radius, float centerAngleRad, float halfSpanRad)
+        {
+            float angle = Mathf.Atan2(p.y - center.y, p.x - center.x);
+            float diffDeg = Mathf.DeltaAngle(centerAngleRad * Mathf.Rad2Deg, angle * Mathf.Rad2Deg);
+            float clampedAngle = centerAngleRad + Mathf.Clamp(diffDeg * Mathf.Deg2Rad, -halfSpanRad, halfSpanRad);
+            Vector2 closest = center + new Vector2(Mathf.Cos(clampedAngle), Mathf.Sin(clampedAngle)) * radius;
+            return Vector2.Distance(p, closest);
+        }
+
+        private static Sprite BuildDigitSprite(int digit)
+        {
+            const int size = 96;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var pixels = GetPixelBuffer(size * size);
+
+            const float stroke = 0.115f;
+            Color fill = Color.white;
+            Color outline = new Color(0.04f, 0.25f, 0.42f, 1f);
+
+            for (int y = 0; y < size; y++)
+            {
+                float ny = (y + 0.5f) / size * 2f - 1f;
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x + 0.5f) / size * 2f - 1f;
+                    Vector2 p = new Vector2(nx, ny);
+                    float d;
+
+                    switch (digit)
+                    {
+                        case 0:
+                            d = Mathf.Abs(EllipsoidSdf(p, new Vector2(0.28f, 0.46f))) - stroke;
+                            break;
+                        case 1:
+                        {
+                            float stem = SegmentDist(p, new Vector2(0.03f, 0.46f), new Vector2(0.03f, -0.46f));
+                            float serif = SegmentDist(p, new Vector2(0.03f, 0.46f), new Vector2(-0.22f, 0.26f));
+                            float baseBar = SegmentDist(p, new Vector2(-0.22f, -0.46f), new Vector2(0.26f, -0.46f));
+                            d = Mathf.Min(stem, Mathf.Min(serif, baseBar)) - stroke;
+                            break;
+                        }
+                        case 2:
+                        {
+                            float topArc = ArcDistWrapped(p, new Vector2(0.00f, 0.20f), 0.25f, 0.46f * Mathf.PI, 0.54f * Mathf.PI);
+                            float diag = SegmentDist(p, new Vector2(0.25f, 0.15f), new Vector2(-0.27f, -0.46f));
+                            float baseBar = SegmentDist(p, new Vector2(-0.27f, -0.46f), new Vector2(0.29f, -0.46f));
+                            d = Mathf.Min(topArc, Mathf.Min(diag, baseBar)) - stroke;
+                            break;
+                        }
+                        case 3:
+                        {
+                            float upper = ArcDistWrapped(p, new Vector2(0.00f, 0.22f), 0.23f, 0.12f * Mathf.PI, 0.68f * Mathf.PI);
+                            float lower = ArcDistWrapped(p, new Vector2(0.00f, -0.22f), 0.24f, -0.12f * Mathf.PI, 0.68f * Mathf.PI);
+                            d = Mathf.Min(upper, lower) - stroke;
+                            break;
+                        }
+                        case 4:
+                        {
+                            float diag = SegmentDist(p, new Vector2(0.14f, 0.46f), new Vector2(-0.29f, -0.12f));
+                            float cross = SegmentDist(p, new Vector2(-0.29f, -0.12f), new Vector2(0.31f, -0.12f));
+                            float vert = SegmentDist(p, new Vector2(0.14f, 0.46f), new Vector2(0.14f, -0.46f));
+                            d = Mathf.Min(diag, Mathf.Min(cross, vert)) - stroke;
+                            break;
+                        }
+                        case 5:
+                        {
+                            float topBar = SegmentDist(p, new Vector2(-0.22f, 0.46f), new Vector2(0.24f, 0.46f));
+                            float drop = SegmentDist(p, new Vector2(-0.22f, 0.46f), new Vector2(-0.22f, 0.08f));
+                            float belly = ArcDistWrapped(p, new Vector2(-0.01f, -0.18f), 0.28f, -0.10f * Mathf.PI, 0.72f * Mathf.PI);
+                            d = Mathf.Min(topBar, Mathf.Min(drop, belly)) - stroke;
+                            break;
+                        }
+                        case 6:
+                        {
+                            float loop = Mathf.Abs(Vector2.Distance(p, new Vector2(0.00f, -0.18f)) - 0.26f);
+                            float spine = ArcDistWrapped(p, new Vector2(0.16f, -0.02f), 0.44f, 0.80f * Mathf.PI, 0.34f * Mathf.PI);
+                            d = Mathf.Min(loop, spine) - stroke;
+                            break;
+                        }
+                        case 7:
+                        {
+                            float topBar = SegmentDist(p, new Vector2(-0.27f, 0.46f), new Vector2(0.27f, 0.46f));
+                            float diag = SegmentDist(p, new Vector2(0.27f, 0.46f), new Vector2(-0.11f, -0.46f));
+                            d = Mathf.Min(topBar, diag) - stroke;
+                            break;
+                        }
+                        case 8:
+                        {
+                            float upper = Mathf.Abs(Vector2.Distance(p, new Vector2(0.00f, 0.23f)) - 0.21f);
+                            float lower = Mathf.Abs(Vector2.Distance(p, new Vector2(0.00f, -0.21f)) - 0.25f);
+                            d = Mathf.Min(upper, lower) - stroke;
+                            break;
+                        }
+                        default:
+                        {
+                            float loop = Mathf.Abs(Vector2.Distance(p, new Vector2(0.00f, 0.18f)) - 0.26f);
+                            float tail = ArcDistWrapped(p, new Vector2(-0.16f, 0.02f), 0.44f, -0.20f * Mathf.PI, 0.34f * Mathf.PI);
+                            d = Mathf.Min(loop, tail) - stroke;
+                            break;
+                        }
+                    }
+
+                    float outerA = SmoothStep(0.08f, 0.03f, d);
+                    float innerMask = SmoothStep(0.02f, -0.02f, d);
+                    Color col = Color.Lerp(outline, fill, innerMask);
+                    col.a = outerA;
+                    pixels[y * size + x] = col;
                 }
             }
 

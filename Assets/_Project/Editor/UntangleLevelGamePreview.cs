@@ -49,11 +49,10 @@ namespace UntangleCat.Editor
         private RawImage _overlayImage;
 
         private readonly List<Object> _ownedAssets = new List<Object>(128);
-        private readonly List<Vector3> _verts = new List<Vector3>((CurveSegments + 1) * 2);
-        private readonly List<Vector2> _uvs = new List<Vector2>((CurveSegments + 1) * 2);
-        private readonly List<int> _tris = new List<int>(CurveSegments * 6);
-        private float[] _cumArc = new float[CurveSegments + 1];
-        private Vector3[] _shadowPos = new Vector3[CurveSegments + 1];
+        private readonly List<Vector3> _verts = new List<Vector3>((CurveSegments + 1) * 3);
+        private readonly List<Vector2> _uvs = new List<Vector2>((CurveSegments + 1) * 3);
+        private readonly List<int> _tris = new List<int>(CurveSegments * 12);
+        private readonly List<Vector3> _shadowList = new List<Vector3>(CurveSegments + 1);
 
         private int _lastWidth = -1;
         private int _lastHeight = -1;
@@ -246,6 +245,11 @@ namespace UntangleCat.Editor
             };
             SceneManager.MoveGameObjectToScene(_worldRoot, _previewScene);
 
+            if (settings != null && settings.yarnPalettes != null && settings.yarnPalettes.Count > 0)
+            {
+                YarnColorPalette.SetActivePalettes(settings.yarnPalettes);
+            }
+
             Bounds bounds = ComputeBoardBounds(level);
             float aspect = Mathf.Max(0.45f, _lastWidth / (float)Mathf.Max(1, _lastHeight));
             float constantOrtho = Mathf.Max(ReferenceHalfHeight, ReferenceHalfWidth / aspect);
@@ -267,9 +271,10 @@ namespace UntangleCat.Editor
             Shader yarnShader = ResolveYarnShader(settings, out YarnRenderStyle yarnStyle);
             Material shadowMat = CreateOwnedMaterial(spriteShader, "PreviewYarnShadowMat");
 
-            float nodeScale = level.nodeScale > 0f ? level.nodeScale : 1f;
-            float widthScale = Mathf.Lerp(1f, nodeScale, 0.78f);
-            float catScale = (settings != null ? settings.catBaseScale : 0.78f) * nodeScale;
+            float defaultCatScale = settings != null ? settings.catBaseScale : 0.78f;
+            float catScale = level.nodeScale > 0f ? level.nodeScale : defaultCatScale;
+            float relativeScale = defaultCatScale > 0.01f ? (catScale / defaultCatScale) : 1f;
+            float widthScale = relativeScale < 0.99f ? Mathf.Max(0.22f, relativeScale * 0.72f) : 1f;
             Color catHeadBase = settings != null ? settings.catHeadBaseColor : DefaultCatHeadBaseColor;
             Color catShadow = settings != null ? settings.catShadowColor : DefaultCatShadowColor;
             Color hoverHalo = settings != null ? settings.hoverHaloColor : new Color(1f, 0.72f, 0.14f, 0.82f);
@@ -279,8 +284,9 @@ namespace UntangleCat.Editor
             float shadowOx = (settings != null ? settings.yarnShadowOffset.x : 0.04f) * widthScale;
             float shadowOy = (settings != null ? settings.yarnShadowOffset.y : -0.06f) * widthScale;
             Color yarnShadowCol = settings != null ? settings.yarnShadowColor : DefaultYarnShadowColor;
-            float dashFreq = settings != null ? settings.stitchedDashFrequency : 3.6f;
-            float twistFreq = settings != null ? settings.twistedFrequency : 3.1f;
+            float freqFactor = Mathf.Lerp(1f, widthScale, 0.55f);
+            float dashFreq = (settings != null ? settings.stitchedDashFrequency : 3.6f) / freqFactor;
+            float twistFreq = (settings != null ? settings.twistedFrequency : 3.1f) / freqFactor;
 
             for (int i = 0; i < level.strands.Count; i++)
             {
@@ -290,6 +296,10 @@ namespace UntangleCat.Editor
                 YarnColorPalette.PaletteEntry pal = YarnColorPalette.Get(s.colorIndex);
                 bool isSelected = s.id == selectedStrandId;
                 bool isLocked = BlockingSolver.IsStrandLocked(s, hiddenStrandIds);
+                bool isKey = s.IsKeyModifier;
+                int remainingIce = BlockingSolver.GetRemainingIceCount(s, hiddenStrandIds);
+                bool isFrozen = remainingIce > 0;
+                Color badgeColor = YarnColorPalette.ResolveModifierColor(s.modifierColor);
 
                 BuildYarnPreview(
                     s,
@@ -306,10 +316,11 @@ namespace UntangleCat.Editor
                     dashFreq,
                     twistFreq,
                     isSelected,
-                    isLocked);
+                    isLocked,
+                    isFrozen);
 
-                BuildCatPreview(s.startPos, s.colorIndex, s.layerOrder, pal, settings, catScale, catHeadBase, catShadow, hoverHalo, isSelected, isLocked);
-                BuildCatPreview(s.endPos, s.colorIndex, s.layerOrder, pal, settings, catScale, catHeadBase, catShadow, hoverHalo, isSelected, isLocked);
+                BuildCatPreview(s.startPos, s.colorIndex, s.layerOrder, pal, settings, catScale, catHeadBase, catShadow, hoverHalo, isSelected, isLocked, isKey, badgeColor, remainingIce);
+                BuildCatPreview(s.endPos, s.colorIndex, s.layerOrder, pal, settings, catScale, catHeadBase, catShadow, hoverHalo, isSelected, isLocked, isKey, badgeColor, remainingIce);
             }
         }
 
@@ -550,56 +561,26 @@ namespace UntangleCat.Editor
             float dashFreq,
             float twistFreq,
             bool isSelected,
-            bool isLocked)
+            bool isLocked,
+            bool isFrozen)
         {
             int baseSort = data.layerOrder * 10;
             int segs = data.HasPath ? Mathf.Clamp(data.path.Length - 1, CurveSegments, 240) : CurveSegments;
-            int pointCount = segs + 1;
-            if (_cumArc.Length < pointCount) _cumArc = new float[pointCount];
-            if (_shadowPos.Length != pointCount) _shadowPos = new Vector3[pointCount];
 
-            _cumArc[0] = 0f;
-            Vector2 prev = data.startPos;
-            for (int i = 1; i <= segs; i++)
-            {
-                Vector2 curr = BezierUtility.Evaluate(data, (float)i / segs);
-                _cumArc[i] = _cumArc[i - 1] + Vector2.Distance(prev, curr);
-                prev = curr;
-            }
+            YarnRibbonBuilder.BuildRibbon(
+                data,
+                0f,
+                1f,
+                segs,
+                halfWidth,
+                shadowOx,
+                shadowOy,
+                _verts,
+                _uvs,
+                _tris,
+                _shadowList);
 
-            _verts.Clear();
-            _uvs.Clear();
-            _tris.Clear();
-
-            for (int i = 0; i <= segs; i++)
-            {
-                float t = (float)i / segs;
-                Vector2 pos = BezierUtility.Evaluate(data, t);
-                Vector2 tan = BezierUtility.EvaluateTangent(data, t);
-                Vector2 normal = new Vector2(-tan.y, tan.x);
-                float arc = _cumArc[i];
-
-                Vector2 left = pos + normal * halfWidth;
-                Vector2 right = pos - normal * halfWidth;
-
-                _verts.Add(new Vector3(left.x, left.y, 0f));
-                _verts.Add(new Vector3(right.x, right.y, 0f));
-                _uvs.Add(new Vector2(arc, 1f));
-                _uvs.Add(new Vector2(arc, 0f));
-
-                _shadowPos[i] = new Vector3(pos.x + shadowOx, pos.y + shadowOy, 0f);
-
-                if (i < segs)
-                {
-                    int b = i * 2;
-                    _tris.Add(b);
-                    _tris.Add(b + 2);
-                    _tris.Add(b + 1);
-                    _tris.Add(b + 1);
-                    _tris.Add(b + 2);
-                    _tris.Add(b + 3);
-                }
-            }
+            if (_verts.Count == 0 || _tris.Count == 0) return;
 
             // Shadow line
             var shGo = CreatePreviewChild($"YarnShadow_{data.id}", _worldRoot.transform);
@@ -616,8 +597,8 @@ namespace UntangleCat.Editor
             lr.sortingOrder = baseSort;
             lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             lr.receiveShadows = false;
-            lr.positionCount = _shadowPos.Length;
-            lr.SetPositions(_shadowPos);
+            lr.positionCount = _shadowList.Count;
+            lr.SetPositions(_shadowList.ToArray());
 
             // Yarn ribbon mesh
             var mesh = new Mesh { name = $"PreviewYarnMesh_{data.id}", hideFlags = HideFlags.HideAndDontSave };
@@ -627,34 +608,38 @@ namespace UntangleCat.Editor
             mesh.RecalculateBounds();
             _ownedAssets.Add(mesh);
 
+            Color frostMain = isFrozen ? Color.Lerp(palette.YarnMain, new Color(0.74f, 0.92f, 1.0f, 1f), 0.32f) : palette.YarnMain;
+            Color frostOutline = isFrozen ? Color.Lerp(palette.YarnOutline, new Color(0.18f, 0.52f, 0.72f, 1f), 0.35f) : palette.YarnOutline;
+            float alpha = isLocked ? 0.56f : (isFrozen ? 0.80f : 1f);
+
             Material mat;
             if (yarnShader != null && yarnShader.isSupported)
             {
                 mat = CreateOwnedMaterial(yarnShader, $"PreviewYarnMat_{data.id}");
                 if (yarnStyle == YarnRenderStyle.Stitched)
                 {
-                    mat.SetColor(PropYarnColor, Color.Lerp(palette.YarnMain, Color.white, 0.10f));
-                    mat.SetColor(PropOutlineColor, Color.Lerp(palette.YarnOutline, palette.YarnMain, 0.20f));
-                    mat.SetColor(PropStitchColor, Color.Lerp(palette.YarnMain, Color.white, 0.72f));
+                    mat.SetColor(PropYarnColor, Color.Lerp(frostMain, Color.white, 0.10f));
+                    mat.SetColor(PropOutlineColor, Color.Lerp(frostOutline, frostMain, 0.20f));
+                    mat.SetColor(PropStitchColor, Color.Lerp(frostMain, Color.white, 0.72f));
                     mat.SetFloat(PropDashFreq, dashFreq);
                 }
                 else
                 {
-                    mat.SetColor(PropYarnColor, Color.Lerp(palette.YarnMain, Color.white, 0.08f));
-                    mat.SetColor(PropShadowColor, Color.Lerp(palette.YarnOutline, new Color(0.16f, 0.07f, 0.14f, 1f), 0.22f));
-                    mat.SetColor(PropHighlightColor, Color.Lerp(palette.YarnMain, Color.white, 0.72f));
-                    mat.SetColor(PropOutlineColor, Color.Lerp(palette.YarnOutline, new Color(0.18f, 0.11f, 0.10f, 1f), 0.28f));
+                    mat.SetColor(PropYarnColor, Color.Lerp(frostMain, Color.white, 0.08f));
+                    mat.SetColor(PropShadowColor, Color.Lerp(frostOutline, new Color(0.16f, 0.07f, 0.14f, 1f), 0.22f));
+                    mat.SetColor(PropHighlightColor, Color.Lerp(frostMain, Color.white, 0.72f));
+                    mat.SetColor(PropOutlineColor, Color.Lerp(frostOutline, new Color(0.18f, 0.11f, 0.10f, 1f), 0.28f));
                     mat.SetFloat(PropTwistFreq, twistFreq);
                 }
                 mat.SetFloat(PropHoverGlow, isSelected ? 0.65f : 0f);
-                mat.SetFloat(PropAlpha, isLocked ? 0.56f : 1f);
+                mat.SetFloat(PropAlpha, alpha);
             }
             else
             {
                 mat = CreateOwnedMaterial(spriteShader, $"PreviewYarnFallback_{data.id}");
                 mat.mainTexture = SpriteLibrary.YarnTexture;
-                Color col = palette.YarnMain;
-                col.a = isLocked ? 0.56f : 1f;
+                Color col = frostMain;
+                col.a = alpha;
                 mat.color = col;
             }
 
@@ -678,13 +663,19 @@ namespace UntangleCat.Editor
             Color shadowCol,
             Color haloCol,
             bool isSelected,
-            bool isLocked)
+            bool isLocked,
+            bool isKey,
+            Color badgeColor,
+            int remainingIce)
         {
             int baseSort = 220 + layerOrder * 10 + 3;
             int patternIdx = ((colorIndex % 4) + 4) % 4;
             Color patchCol = Color.Lerp(palette.YarnMain, Color.white, 0.08f);
             Color outlineCol = Color.Lerp(palette.YarnOutline, palette.YarnMain, 0.20f);
-            Color effectiveHead = isLocked ? Color.Lerp(headBaseCol, new Color(0.75f, 0.72f, 0.70f, 1f), 0.35f) : headBaseCol;
+            bool frozen = remainingIce > 0;
+            Color effectiveHead = isLocked
+                ? Color.Lerp(headBaseCol, new Color(0.75f, 0.72f, 0.70f, 1f), 0.35f)
+                : (frozen ? Color.Lerp(headBaseCol, new Color(0.84f, 0.95f, 1.0f, 1f), 0.48f) : headBaseCol);
 
             var root = CreatePreviewChild("CatPreview", _worldRoot.transform);
             root.transform.localPosition = new Vector3(pos.x, pos.y, 0f);
@@ -715,11 +706,40 @@ namespace UntangleCat.Editor
             CreateSpriteObj("OutlineRing", root.transform, catOutline, outlineCol, baseSort + 4);
             CreateSpriteObj("FaceOverlay", root.transform, catFace, Color.white, baseSort + 5);
             CreateSpriteObj("Eyes", root.transform, catEyes, Color.white, baseSort + 6);
-            if (isLocked)
+            if (frozen)
             {
-                var lk = CreateSpriteObj("LockBadge", root.transform, SpriteLibrary.LockIcon, new Color(0.22f, 0.14f, 0.08f, 0.96f), baseSort + 7);
-                lk.transform.localPosition = new Vector3(0.26f, -0.26f, 0f);
-                lk.transform.localScale = new Vector3(0.36f, 0.36f, 0.36f);
+                CreateSpriteObj("IceOverlay", root.transform, SpriteLibrary.IceOverlay, Color.white, baseSort + 7);
+                var ib = CreateSpriteObj("IceBadge", root.transform, SpriteLibrary.IceBadge, Color.white, baseSort + 8);
+                ib.transform.localPosition = new Vector3(0f, -0.04f, 0f);
+                ib.transform.localScale = new Vector3(0.46f, 0.46f, 0.46f);
+                if (remainingIce < 10)
+                {
+                    var d = CreateSpriteObj("IceDigitA", root.transform, SpriteLibrary.GetDigitSprite(remainingIce), Color.white, baseSort + 9);
+                    d.transform.localPosition = new Vector3(0f, -0.04f, 0f);
+                    d.transform.localScale = new Vector3(0.26f, 0.26f, 0.26f);
+                }
+                else
+                {
+                    int clamped = Mathf.Min(remainingIce, 99);
+                    var dA = CreateSpriteObj("IceDigitA", root.transform, SpriteLibrary.GetDigitSprite(clamped / 10), Color.white, baseSort + 9);
+                    dA.transform.localPosition = new Vector3(-0.072f, -0.04f, 0f);
+                    dA.transform.localScale = new Vector3(0.20f, 0.20f, 0.20f);
+                    var dB = CreateSpriteObj("IceDigitB", root.transform, SpriteLibrary.GetDigitSprite(clamped % 10), Color.white, baseSort + 9);
+                    dB.transform.localPosition = new Vector3(0.072f, -0.04f, 0f);
+                    dB.transform.localScale = new Vector3(0.20f, 0.20f, 0.20f);
+                }
+            }
+            if (isLocked || isKey)
+            {
+                var bg = CreateSpriteObj("BadgeBg", root.transform, SpriteLibrary.BadgeCircle, Color.white, baseSort + 8);
+                bg.transform.localPosition = new Vector3(0.25f, -0.24f, 0f);
+                bg.transform.localScale = new Vector3(0.42f, 0.42f, 0.42f);
+
+                Sprite icon = isKey ? SpriteLibrary.KeyIcon : SpriteLibrary.LockIcon;
+                float iconScale = isKey ? 0.28f : 0.26f;
+                var lk = CreateSpriteObj(isKey ? "KeyBadge" : "LockBadge", root.transform, icon, badgeColor, baseSort + 9);
+                lk.transform.localPosition = new Vector3(0.25f, -0.24f, 0f);
+                lk.transform.localScale = new Vector3(iconScale, iconScale, iconScale);
             }
         }
 

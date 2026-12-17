@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7fb1df1a643a455b8a6d0a1cf0828af8, type: 3}
+  m_Name: SirTestLevels_v2
+  m_EditorClassIdentifier: Assembly-CSharp::UntangleCat.Data.LevelDatabase
+  databaseName: Sir Test Levels v2
+  description: 20 imported portrait levels from cattangle_levels_v2.json (with colored Locks/Keys & Ice countdowns).
+  _levels:
+  - {fileID: 4900000, guid: 734bab75a956420384b449ddda16400d, type: 3}
+  - {fileID: 4900000, guid: 0fa4cedd5cc44df5a581e3466624892c, type: 3}
+  - {fileID: 4900000, guid: c7c4aee7c07045ae8c1a630ef25da5e8, type: 3}
+  - {fileID: 4900000, guid: 08f6403c15354bedad35d7c203d066a9, type: 3}
+  - {fileID: 4900000, guid: 3a75a2799b2f4a08b17d1ea365c6c885, type: 3}
+  - {fileID: 4900000, guid: 6e10f156b0f14a91a15704db3be7c70e, type: 3}
+  - {fileID: 4900000, guid: 18da1d07eb2f43ff9c1d366d0bbc72d5, type: 3}
+  - {fileID: 4900000, guid: 30983fcc04dc417b947b109a836b4868, type: 3}
+  - {fileID: 4900000, guid: f0e4a0f2da3943dabee3dc376bf2144b, type: 3}
+  - {fileID: 4900000, guid: 8ebc7d4a9a14467d843f8a7efc1120ad, type: 3}
+  - {fileID: 4900000, guid: 889734cfddea41c9a16c248d53ede679, type: 3}
+  - {fileID: 4900000, guid: ae22f4e8896e47f083f62becc2c253cd, type: 3}
+  - {fileID: 4900000, guid: 46ca2920778042d1aefae68d4542f997, type: 3}
+  - {fileID: 4900000, guid: 8a2af720d7aa4ba8909bf7b4641b6091, type: 3}
+  - {fileID: 4900000, guid: 79c0c9ceb4ba4e5aa6a0aabb4f53ee27, type: 3}
+  - {fileID: 4900000, guid: 00a2262714d74ac6b2497e1189f3831f, type: 3}
+  - {fileID: 4900000, guid: 1f9b2e4937e74598875d0146bf2f5dc8, type: 3}
+  - {fileID: 4900000, guid: 3bdae5761add44a9922ce4e27089ac06, type: 3}
+  - {fileID: 4900000, guid: 6a15f58569d64b7f94cc4aa096a495c6, type: 3}
+  - {fileID: 4900000, guid: 1b3f05cda0d844bbba4277eff203c3ae, type: 3}

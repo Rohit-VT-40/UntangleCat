@@ -230,4 +230,267 @@ namespace UntangleCat.Core
                    p.y <= Mathf.Max(a.y, b.y) + 1e-4f && p.y >= Mathf.Min(a.y, b.y) - 1e-4f;
         }
     }
+
+    /// <summary>
+    /// Builds anti-bowtie ribbon geometry with smooth round joins at sharp bends,
+    /// shared by runtime YarnView and editor Game Preview.
+    /// </summary>
+    public static class YarnRibbonBuilder
+    {
+        private static readonly List<Vector2> RawPts = new List<Vector2>(256);
+        private static readonly List<Vector2> CleanPts = new List<Vector2>(256);
+        private static readonly List<float> ArcLengths = new List<float>(256);
+
+        public static void BuildRibbon(
+            in YarnStrandData strand,
+            float tStart,
+            float tEnd,
+            int curveSegments,
+            float halfWidth,
+            float shadowOffsetX,
+            float shadowOffsetY,
+            List<Vector3> verts,
+            List<Vector2> uvs,
+            List<int> tris,
+            List<Vector3> shadowPoints)
+        {
+            verts.Clear();
+            uvs.Clear();
+            tris.Clear();
+            shadowPoints.Clear();
+
+            float clampedStart = Mathf.Clamp01(tStart);
+            float clampedEnd = Mathf.Clamp01(tEnd);
+            if (clampedEnd - clampedStart < 0.005f) return;
+
+            ExtractVisualPoints(strand, clampedStart, clampedEnd, curveSegments, halfWidth, CleanPts);
+            int m = CleanPts.Count;
+            if (m < 2) return;
+
+            ArcLengths.Clear();
+            ArcLengths.Add(0f);
+            shadowPoints.Add(new Vector3(CleanPts[0].x + shadowOffsetX, CleanPts[0].y + shadowOffsetY, 0f));
+            for (int i = 1; i < m; i++)
+            {
+                float seg = Vector2.Distance(CleanPts[i - 1], CleanPts[i]);
+                ArcLengths.Add(ArcLengths[i - 1] + seg);
+                shadowPoints.Add(new Vector3(CleanPts[i].x + shadowOffsetX, CleanPts[i].y + shadowOffsetY, 0f));
+            }
+
+            Vector2 d0 = (CleanPts[1] - CleanPts[0]).normalized;
+            Vector2 n0 = new Vector2(-d0.y, d0.x);
+            int prevSlice = AddSlice(verts, uvs, CleanPts[0] + n0 * halfWidth, CleanPts[0], CleanPts[0] - n0 * halfWidth, ArcLengths[0]);
+
+            for (int i = 1; i < m - 1; i++)
+            {
+                Vector2 vInSeg = CleanPts[i] - CleanPts[i - 1];
+                Vector2 vOutSeg = CleanPts[i + 1] - CleanPts[i];
+                float lenIn = vInSeg.magnitude;
+                float lenOut = vOutSeg.magnitude;
+                if (lenIn < 1e-5f || lenOut < 1e-5f) continue;
+
+                Vector2 dIn = vInSeg / lenIn;
+                Vector2 dOut = vOutSeg / lenOut;
+                Vector2 nIn = new Vector2(-dIn.y, dIn.x);
+                Vector2 nOut = new Vector2(-dOut.y, dOut.x);
+                float dot = Vector2.Dot(dIn, dOut);
+
+                if (dot >= 0.88f)
+                {
+                    Vector2 nSum = nIn + nOut;
+                    Vector2 nAvg = nSum.sqrMagnitude > 1e-6f ? nSum.normalized : nIn;
+                    float miter = 1f / Mathf.Max(0.75f, Vector2.Dot(nAvg, nIn));
+                    float w = halfWidth * miter;
+                    int nextSlice = AddSlice(verts, uvs, CleanPts[i] + nAvg * w, CleanPts[i], CleanPts[i] - nAvg * w, ArcLengths[i]);
+                    ConnectSlices(tris, prevSlice, nextSlice);
+                    prevSlice = nextSlice;
+                }
+                else
+                {
+                    float cross = dIn.x * dOut.y - dIn.y * dOut.x;
+                    bool leftTurn = cross >= 0f;
+
+                    Vector2 innerDirIn = leftTurn ? nIn : -nIn;
+                    Vector2 innerDirOut = leftTurn ? nOut : -nOut;
+                    Vector2 bSum = innerDirIn + innerDirOut;
+                    Vector2 bDir = bSum.sqrMagnitude > 1e-6f ? bSum.normalized : innerDirIn;
+                    float denom = Mathf.Max(0.45f, Vector2.Dot(bDir, innerDirIn));
+                    float maxInner = Mathf.Min(halfWidth * 1.35f, Mathf.Min(lenIn, lenOut) * 0.85f);
+                    float innerDist = Mathf.Min(halfWidth / denom, Mathf.Max(halfWidth * 0.30f, maxInner));
+                    Vector2 innerPt = CleanPts[i] + bDir * innerDist;
+
+                    Vector2 outerStartDir = -innerDirIn;
+                    Vector2 outerEndDir = -innerDirOut;
+                    Vector2 outerInPt = CleanPts[i] + outerStartDir * halfWidth;
+                    Vector2 outerOutPt = CleanPts[i] + outerEndDir * halfWidth;
+
+                    int endSlice = leftTurn
+                        ? AddSlice(verts, uvs, innerPt, CleanPts[i], outerInPt, ArcLengths[i])
+                        : AddSlice(verts, uvs, outerInPt, CleanPts[i], innerPt, ArcLengths[i]);
+                    ConnectSlices(tris, prevSlice, endSlice);
+
+                    // Sweep smooth circular join around the outer side of the bend
+                    int centerVert = endSlice + 1;
+                    float outerUvY = leftTurn ? 0f : 1f;
+                    float signedAngle = Vector2.SignedAngle(outerStartDir, outerEndDir);
+                    int fanSteps = Mathf.Clamp(Mathf.CeilToInt(Mathf.Abs(signedAngle) / 20f), 2, 9);
+                    int prevOuterVert = leftTurn ? (endSlice + 2) : (endSlice + 0);
+
+                    for (int s = 1; s < fanSteps; s++)
+                    {
+                        float angRad = signedAngle * ((float)s / fanSteps) * Mathf.Deg2Rad;
+                        Vector2 dir = Rotate2D(outerStartDir, angRad);
+                        Vector2 pt = CleanPts[i] + dir * halfWidth;
+                        int nextVert = verts.Count;
+                        verts.Add(new Vector3(pt.x, pt.y, 0f));
+                        uvs.Add(new Vector2(ArcLengths[i], outerUvY));
+
+                        tris.Add(centerVert);
+                        tris.Add(prevOuterVert);
+                        tris.Add(nextVert);
+                        prevOuterVert = nextVert;
+                    }
+
+                    int outStartSlice = leftTurn
+                        ? AddSlice(verts, uvs, innerPt, CleanPts[i], outerOutPt, ArcLengths[i])
+                        : AddSlice(verts, uvs, outerOutPt, CleanPts[i], innerPt, ArcLengths[i]);
+                    int outOuterVert = leftTurn ? (outStartSlice + 2) : (outStartSlice + 0);
+
+                    tris.Add(centerVert);
+                    tris.Add(prevOuterVert);
+                    tris.Add(outOuterVert);
+
+                    prevSlice = outStartSlice;
+                }
+            }
+
+            Vector2 dLast = (CleanPts[m - 1] - CleanPts[m - 2]).normalized;
+            Vector2 nLast = new Vector2(-dLast.y, dLast.x);
+            int lastSlice = AddSlice(verts, uvs, CleanPts[m - 1] + nLast * halfWidth, CleanPts[m - 1], CleanPts[m - 1] - nLast * halfWidth, ArcLengths[m - 1]);
+            ConnectSlices(tris, prevSlice, lastSlice);
+        }
+
+        private static void ExtractVisualPoints(in YarnStrandData strand, float tStart, float tEnd, int curveSegments, float halfWidth, List<Vector2> outPts)
+        {
+            outPts.Clear();
+            RawPts.Clear();
+
+            if (strand.HasPath)
+            {
+                Vector2[] path = strand.path;
+                int lastIdx = path.Length - 1;
+                float fStart = tStart * lastIdx;
+                float fEnd = tEnd * lastIdx;
+
+                RawPts.Add(BezierUtility.Evaluate(strand, tStart));
+                int firstInt = Mathf.FloorToInt(fStart) + 1;
+                int lastInt = Mathf.CeilToInt(fEnd) - 1;
+                for (int i = firstInt; i <= lastInt; i++)
+                {
+                    if (i > 0 && i < lastIdx)
+                    {
+                        Vector2 p = path[i];
+                        if (Vector2.Distance(RawPts[RawPts.Count - 1], p) > 1e-4f)
+                        {
+                            RawPts.Add(p);
+                        }
+                    }
+                }
+                Vector2 endPt = BezierUtility.Evaluate(strand, tEnd);
+                if (Vector2.Distance(RawPts[RawPts.Count - 1], endPt) > 1e-4f)
+                {
+                    RawPts.Add(endPt);
+                }
+
+                if (RawPts.Count <= 2)
+                {
+                    outPts.AddRange(RawPts);
+                    return;
+                }
+
+                // Collapse tiny double-bends at sharp star/polygon tips (< ~2.1x halfWidth) so corners round cleanly without micro-knots
+                float minTurnSpan = Mathf.Max(0.01f, halfWidth * 2.1f);
+                outPts.Add(RawPts[0]);
+                for (int i = 1; i < RawPts.Count - 1; i++)
+                {
+                    Vector2 prev = outPts[outPts.Count - 1];
+                    Vector2 curr = RawPts[i];
+                    Vector2 next = RawPts[i + 1];
+
+                    float d1 = Vector2.Distance(prev, curr);
+                    if (d1 < 0.002f) continue;
+
+                    float d2 = Vector2.Distance(curr, next);
+                    if (d1 < minTurnSpan && d2 < minTurnSpan)
+                    {
+                        Vector2 a = (curr - prev).normalized;
+                        Vector2 b = (next - curr).normalized;
+                        if (Vector2.Dot(a, b) < 0.55f)
+                        {
+                            outPts[outPts.Count - 1] = (prev + curr) * 0.5f;
+                            continue;
+                        }
+                    }
+                    outPts.Add(curr);
+                }
+                Vector2 finalPt = RawPts[RawPts.Count - 1];
+                if (Vector2.Distance(outPts[outPts.Count - 1], finalPt) < 1e-4f && outPts.Count > 1)
+                {
+                    outPts[outPts.Count - 1] = finalPt;
+                }
+                else
+                {
+                    outPts.Add(finalPt);
+                }
+            }
+            else
+            {
+                float span = tEnd - tStart;
+                int steps = Mathf.Max(8, Mathf.CeilToInt(curveSegments * span));
+                for (int i = 0; i <= steps; i++)
+                {
+                    float t = Mathf.Lerp(tStart, tEnd, (float)i / steps);
+                    outPts.Add(BezierUtility.Evaluate(strand, t));
+                }
+            }
+        }
+
+        private static int AddSlice(List<Vector3> verts, List<Vector2> uvs, Vector2 left, Vector2 center, Vector2 right, float arc)
+        {
+            int idx = verts.Count;
+            verts.Add(new Vector3(left.x, left.y, 0f));
+            verts.Add(new Vector3(center.x, center.y, 0f));
+            verts.Add(new Vector3(right.x, right.y, 0f));
+            uvs.Add(new Vector2(arc, 1f));
+            uvs.Add(new Vector2(arc, 0.5f));
+            uvs.Add(new Vector2(arc, 0f));
+            return idx;
+        }
+
+        private static void ConnectSlices(List<int> tris, int prev, int next)
+        {
+            tris.Add(prev + 0);
+            tris.Add(next + 0);
+            tris.Add(prev + 1);
+
+            tris.Add(prev + 1);
+            tris.Add(next + 0);
+            tris.Add(next + 1);
+
+            tris.Add(prev + 1);
+            tris.Add(next + 1);
+            tris.Add(prev + 2);
+
+            tris.Add(prev + 2);
+            tris.Add(next + 1);
+            tris.Add(next + 2);
+        }
+
+        private static Vector2 Rotate2D(Vector2 v, float radians)
+        {
+            float c = Mathf.Cos(radians);
+            float s = Mathf.Sin(radians);
+            return new Vector2(v.x * c - v.y * s, v.x * s + v.y * c);
+        }
+    }
 }

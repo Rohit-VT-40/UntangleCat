@@ -101,8 +101,29 @@ namespace UntangleCat.Data
                 YarnOutline = Hex("#4D7C0F"),
                 CatFur = Hex("#A3E635"),
                 CatAccent = Hex("#ECFCCB")
+            },
+            new PaletteEntry
+            {
+                Name = "Cocoa",
+                YarnMain = Hex("#A16207"),
+                YarnOutline = Hex("#6E3F04"),
+                CatFur = Hex("#B8771E"),
+                CatAccent = Hex("#FDE68A")
+            },
+            new PaletteEntry
+            {
+                Name = "Slate",
+                YarnMain = Hex("#64748B"),
+                YarnOutline = Hex("#334155"),
+                CatFur = Hex("#94A3B8"),
+                CatAccent = Hex("#E2E8F0")
             }
         };
+
+        private static readonly Color DefaultLockBadgeColor = new Color(0.22f, 0.14f, 0.08f, 0.96f);
+        private static readonly Color LockRedColor = Hex("#E11D48");
+        private static readonly Color LockGreenColor = Hex("#16A34A");
+        private static readonly Color LockBlueColor = Hex("#2563EB");
 
         private static IReadOnlyList<PaletteEntry> _overrideEntries;
 
@@ -135,6 +156,26 @@ namespace UntangleCat.Data
         public static Color Hex(string hex)
         {
             return ColorUtility.TryParseHtmlString(hex, out Color c) ? c : Color.white;
+        }
+
+        public static Color ResolveModifierColor(string colorKey)
+        {
+            if (string.IsNullOrEmpty(colorKey)) return DefaultLockBadgeColor;
+
+            string trimmed = colorKey.Trim().ToLowerInvariant();
+            switch (trimmed)
+            {
+                case "red": return LockRedColor;
+                case "green": return LockGreenColor;
+                case "blue": return LockBlueColor;
+                default:
+                    if (trimmed.StartsWith("#", StringComparison.Ordinal) &&
+                        ColorUtility.TryParseHtmlString(trimmed, out Color parsed))
+                    {
+                        return parsed;
+                    }
+                    return DefaultLockBadgeColor;
+            }
         }
     }
 }

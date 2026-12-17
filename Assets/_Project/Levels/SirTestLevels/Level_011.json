@@ -7,7 +7,7 @@
     "gridRx": 0,
     "gridRy": 0,
     "blockRadius": 0.14199999,
-    "nodeScale": 0.56799996,
+    "nodeScale": 0.34634143,
     "freePlacement": true,
     "strands": [
         {
@@ -73,7 +73,12 @@
                 }
             ],
             "hasUnlockDependency": false,
-            "unlockedBy": 0
+            "unlockedBy": 0,
+            "modifierType": 0,
+            "modifierColor": null,
+            "unlockTargetId": 0,
+            "hasUnlockTarget": false,
+            "iceCount": 0
         },
         {
             "id": 1,
@@ -434,7 +439,12 @@
                 }
             ],
             "hasUnlockDependency": false,
-            "unlockedBy": 0
+            "unlockedBy": 0,
+            "modifierType": 0,
+            "modifierColor": null,
+            "unlockTargetId": 0,
+            "hasUnlockTarget": false,
+            "iceCount": 0
         },
         {
             "id": 2,
@@ -711,7 +721,12 @@
                 }
             ],
             "hasUnlockDependency": false,
-            "unlockedBy": 0
+            "unlockedBy": 0,
+            "modifierType": 0,
+            "modifierColor": null,
+            "unlockTargetId": 0,
+            "hasUnlockTarget": false,
+            "iceCount": 0
         },
         {
             "id": 3,
@@ -884,7 +899,12 @@
                 }
             ],
             "hasUnlockDependency": false,
-            "unlockedBy": 0
+            "unlockedBy": 0,
+            "modifierType": 0,
+            "modifierColor": null,
+            "unlockTargetId": 0,
+            "hasUnlockTarget": false,
+            "iceCount": 0
         },
         {
             "id": 4,
@@ -957,7 +977,12 @@
                 }
             ],
             "hasUnlockDependency": false,
-            "unlockedBy": 0
+            "unlockedBy": 0,
+            "modifierType": 0,
+            "modifierColor": null,
+            "unlockTargetId": 0,
+            "hasUnlockTarget": false,
+            "iceCount": 0
         },
         {
             "id": 5,
@@ -1258,7 +1283,12 @@
                 }
             ],
             "hasUnlockDependency": false,
-            "unlockedBy": 0
+            "unlockedBy": 0,
+            "modifierType": 0,
+            "modifierColor": null,
+            "unlockTargetId": 0,
+            "hasUnlockTarget": false,
+            "iceCount": 0
         },
         {
             "id": 6,
@@ -1443,7 +1473,12 @@
                 }
             ],
             "hasUnlockDependency": false,
-            "unlockedBy": 0
+            "unlockedBy": 0,
+            "modifierType": 0,
+            "modifierColor": null,
+            "unlockTargetId": 0,
+            "hasUnlockTarget": false,
+            "iceCount": 0
         },
         {
             "id": 7,
@@ -1520,7 +1555,12 @@
                 }
             ],
             "hasUnlockDependency": false,
-            "unlockedBy": 0
+            "unlockedBy": 0,
+            "modifierType": 0,
+            "modifierColor": null,
+            "unlockTargetId": 0,
+            "hasUnlockTarget": false,
+            "iceCount": 0
         },
         {
             "id": 8,
@@ -1593,7 +1633,12 @@
                 }
             ],
             "hasUnlockDependency": false,
-            "unlockedBy": 0
+            "unlockedBy": 0,
+            "modifierType": 0,
+            "modifierColor": null,
+            "unlockTargetId": 0,
+            "hasUnlockTarget": false,
+            "iceCount": 0
         },
         {
             "id": 9,
@@ -1962,7 +2007,12 @@
                 }
             ],
             "hasUnlockDependency": false,
-            "unlockedBy": 0
+            "unlockedBy": 0,
+            "modifierType": 0,
+            "modifierColor": null,
+            "unlockTargetId": 0,
+            "hasUnlockTarget": false,
+            "iceCount": 0
         },
         {
             "id": 10,
@@ -2239,7 +2289,12 @@
                 }
             ],
             "hasUnlockDependency": false,
-            "unlockedBy": 0
+            "unlockedBy": 0,
+            "modifierType": 0,
+            "modifierColor": null,
+            "unlockTargetId": 0,
+            "hasUnlockTarget": false,
+            "iceCount": 0
         },
         {
             "id": 11,
@@ -2420,7 +2475,12 @@
                 }
             ],
             "hasUnlockDependency": false,
-            "unlockedBy": 0
+            "unlockedBy": 0,
+            "modifierType": 0,
+            "modifierColor": null,
+            "unlockTargetId": 0,
+            "hasUnlockTarget": false,
+            "iceCount": 0
         },
         {
             "id": 12,
@@ -2493,7 +2553,12 @@
                 }
             ],
             "hasUnlockDependency": false,
-            "unlockedBy": 0
+            "unlockedBy": 0,
+            "modifierType": 0,
+            "modifierColor": null,
+            "unlockTargetId": 0,
+            "hasUnlockTarget": false,
+            "iceCount": 0
         },
         {
             "id": 13,
@@ -2630,7 +2695,12 @@
                 }
             ],
             "hasUnlockDependency": false,
-            "unlockedBy": 0
+            "unlockedBy": 0,
+            "modifierType": 0,
+            "modifierColor": null,
+            "unlockTargetId": 0,
+            "hasUnlockTarget": false,
+            "iceCount": 0
         },
         {
             "id": 14,
@@ -2747,7 +2817,12 @@
                 }
             ],
             "hasUnlockDependency": true,
-            "unlockedBy": 0
+            "unlockedBy": 0,
+            "modifierType": 0,
+            "modifierColor": null,
+            "unlockTargetId": 0,
+            "hasUnlockTarget": false,
+            "iceCount": 0
         },
         {
             "id": 15,
@@ -2900,7 +2975,12 @@
                 }
             ],
             "hasUnlockDependency": false,
-            "unlockedBy": 0
+            "unlockedBy": 0,
+            "modifierType": 0,
+            "modifierColor": null,
+            "unlockTargetId": 0,
+            "hasUnlockTarget": false,
+            "iceCount": 0
         },
         {
             "id": 16,
@@ -2965,7 +3045,12 @@
                 }
             ],
             "hasUnlockDependency": false,
-            "unlockedBy": 0
+            "unlockedBy": 0,
+            "modifierType": 0,
+            "modifierColor": null,
+            "unlockTargetId": 0,
+            "hasUnlockTarget": false,
+            "iceCount": 0
         },
         {
             "id": 17,
@@ -3302,7 +3387,12 @@
                 }
             ],
             "hasUnlockDependency": false,
-            "unlockedBy": 0
+            "unlockedBy": 0,
+            "modifierType": 0,
+            "modifierColor": null,
+            "unlockTargetId": 0,
+            "hasUnlockTarget": false,
+            "iceCount": 0
         },
         {
             "id": 18,
@@ -3515,7 +3605,12 @@
                 }
             ],
             "hasUnlockDependency": false,
-            "unlockedBy": 0
+            "unlockedBy": 0,
+            "modifierType": 0,
+            "modifierColor": null,
+            "unlockTargetId": 0,
+            "hasUnlockTarget": false,
+            "iceCount": 0
         },
         {
             "id": 19,
@@ -3608,7 +3703,12 @@
                 }
             ],
             "hasUnlockDependency": false,
-            "unlockedBy": 0
+            "unlockedBy": 0,
+            "modifierType": 0,
+            "modifierColor": null,
+            "unlockTargetId": 0,
+            "hasUnlockTarget": false,
+            "iceCount": 0
         }
     ]
 }

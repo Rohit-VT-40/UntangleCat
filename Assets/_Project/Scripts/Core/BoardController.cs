@@ -31,7 +31,9 @@ namespace UntangleCat.Core
         private float SlideDuration => _settings != null ? _settings.slideDuration : 0.46f;
         private float DefaultZoom => _settings != null ? _settings.defaultZoom : 1.0f;
         private float MaxZoom => _settings != null ? _settings.maxZoom : 2.4f;
-        private float EffectiveMaxZoom => _currentNodeScale < 0.65f ? Mathf.Max(MaxZoom, 4.0f) : MaxZoom;
+        private float DefaultCatScale => _settings != null ? _settings.catBaseScale : 0.78f;
+        private float RelativeCatScale => (_currentNodeScale > 0f && DefaultCatScale > 0.01f) ? (_currentNodeScale / DefaultCatScale) : 1f;
+        private float EffectiveMaxZoom => RelativeCatScale < 0.65f ? Mathf.Max(MaxZoom, 4.0f) : MaxZoom;
         private float DoubleTapZoom => _settings != null ? _settings.doubleTapZoom : 1.85f;
 
         private static readonly WaitForSeconds BonkImpactWait = new WaitForSeconds(0.05f);
@@ -51,6 +53,7 @@ namespace UntangleCat.Core
         private readonly Dictionary<int, StrandInstance> _strands = new Dictionary<int, StrandInstance>(16);
         private readonly Stack<StrandInstance> _strandPool = new Stack<StrandInstance>(16);
         private readonly HashSet<int> _clearedIds = new HashSet<int>();
+        private readonly HashSet<int> _mergedIds = new HashSet<int>();
         private readonly List<CatNodeView> _allCats = new List<CatNodeView>(32);
         private readonly List<RaycastResult> _uiHits = new List<RaycastResult>(16);
         private PointerEventData _cachedPointerEventData;
@@ -95,6 +98,8 @@ namespace UntangleCat.Core
 
         public bool IsBusy => _activeAnimations > 0;
         public bool LastBlockWasLock { get; private set; }
+        public bool LastBlockWasIce { get; private set; }
+        public int LastBlockRemainingIce { get; private set; }
         public int RemainingCount => _currentLevel == null ? 0 : _currentLevel.strands.Count - _clearedIds.Count;
         public IReadOnlyCollection<int> ClearedIds => _clearedIds;
 
@@ -163,10 +168,13 @@ namespace UntangleCat.Core
 
             ClearBoardObjects();
             _currentLevel = level;
-            _currentNodeScale = level != null && level.nodeScale > 0f ? level.nodeScale : 1f;
+            _currentNodeScale = level != null && level.nodeScale > 0f ? level.nodeScale : 0f;
             _currentBlockRadius = level != null ? level.blockRadius : 0f;
             LastBlockWasLock = false;
+            LastBlockWasIce = false;
+            LastBlockRemainingIce = 0;
             _clearedIds.Clear();
+            _mergedIds.Clear();
 
             if (level == null) return;
 
@@ -175,7 +183,7 @@ namespace UntangleCat.Core
                 SpawnStrand(data);
             }
 
-            RefreshLockVisuals(playUnlockPop: false);
+            RefreshModifierVisuals(playUnlockPop: false);
             RefreshDepthVisuals();
             FrameCameraToBoard();
         }
@@ -189,6 +197,7 @@ namespace UntangleCat.Core
 
             ClearAllHints();
             _clearedIds.Remove(strandId);
+            _mergedIds.Remove(strandId);
             inst.IsCleared = false;
             inst.IsAnimating = false;
 
@@ -215,7 +224,7 @@ namespace UntangleCat.Core
             inst.CatEnd.SetSortingBoost(0);
             inst.CatEnd.PlayAppearPop();
 
-            RefreshLockVisuals(playUnlockPop: false);
+            RefreshModifierVisuals(playUnlockPop: false);
             RefreshDepthVisuals();
         }
 
@@ -613,16 +622,21 @@ namespace UntangleCat.Core
                 inst.Data.id,
                 _currentLevel.strands,
                 _clearedIds,
-                _currentBlockRadius);
+                _currentBlockRadius,
+                _mergedIds);
 
             if (hit.IsBlocked)
             {
                 LastBlockWasLock = hit.IsLockedByDependency;
+                LastBlockWasIce = hit.IsFrozenByIce;
+                LastBlockRemainingIce = hit.RemainingIceCount;
                 StartCoroutine(AnimateBlockedBonkRoutine(inst, hit));
             }
             else
             {
                 LastBlockWasLock = false;
+                LastBlockWasIce = false;
+                LastBlockRemainingIce = 0;
                 StartCoroutine(AnimateClearRoutine(inst));
             }
         }
@@ -632,7 +646,8 @@ namespace UntangleCat.Core
             CatNodeView best = null;
             int bestLayer = int.MinValue;
             float bestDistSq = float.MaxValue;
-            float hitRadius = _currentNodeScale < 0.99f ? Mathf.Max(0.14f, TapHitRadius * _currentNodeScale) : TapHitRadius;
+            float relScale = RelativeCatScale;
+            float hitRadius = relScale < 0.99f ? Mathf.Max(0.14f, TapHitRadius * relScale) : TapHitRadius;
             float hitRadiusSq = hitRadius * hitRadius;
 
             for (int i = 0; i < _allCats.Count; i++)
@@ -883,27 +898,33 @@ namespace UntangleCat.Core
 
             inst.IsAnimating = false;
             inst.IsCleared = true;
+            _mergedIds.Add(inst.Data.id);
             inst.Yarn.gameObject.SetActive(false);
             inst.CatStart.gameObject.SetActive(false);
             inst.CatEnd.gameObject.SetActive(false);
 
-            RefreshLockVisuals(playUnlockPop: true);
+            RefreshModifierVisuals(playUnlockPop: true);
             RefreshDepthVisuals();
             _activeAnimations--;
 
             OnStrandCleared?.Invoke(inst.Data.id);
         }
 
-        private void RefreshLockVisuals(bool playUnlockPop)
+        private void RefreshModifierVisuals(bool playUnlockPop)
         {
             foreach (var kv in _strands)
             {
                 StrandInstance inst = kv.Value;
                 if (inst == null || inst.IsCleared) continue;
-                bool locked = BlockingSolver.IsStrandLocked(inst.Data, _clearedIds);
+                bool locked = BlockingSolver.IsStrandLocked(inst.Data, _mergedIds);
+                bool isKey = inst.Data.IsKeyModifier;
+                int remainingIce = BlockingSolver.GetRemainingIceCount(inst.Data, _mergedIds);
+                Color badgeCol = YarnColorPalette.ResolveModifierColor(inst.Data.modifierColor);
+
                 inst.Yarn?.SetLocked(locked);
-                inst.CatStart?.SetLocked(locked, playUnlockPop);
-                inst.CatEnd?.SetLocked(locked, playUnlockPop);
+                inst.Yarn?.SetIceFrozen(remainingIce > 0);
+                inst.CatStart?.SetModifierVisual(locked, isKey, badgeCol, remainingIce, playUnlockPop);
+                inst.CatEnd?.SetModifierVisual(locked, isKey, badgeCol, remainingIce, playUnlockPop);
             }
         }
 

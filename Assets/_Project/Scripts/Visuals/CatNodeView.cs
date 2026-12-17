@@ -23,7 +23,8 @@ namespace UntangleCat.Visuals
         private static readonly Color DefaultHoverHaloColor = new Color(1f, 0.72f, 0.14f, 0.82f);
         private static readonly Color DefaultBlockerPulseColor = new Color(0.96f, 0.25f, 0.34f, 0.95f);
 
-        private float BaseScale => (GameSettings.Active != null ? GameSettings.Active.catBaseScale : 0.78f) * _nodeScale;
+        private float DefaultCatScale => GameSettings.Active != null ? GameSettings.Active.catBaseScale : 0.78f;
+        private float BaseScale => _nodeScale > 0f ? _nodeScale : DefaultCatScale;
         private Color CatHeadBaseColor => GameSettings.Active != null ? GameSettings.Active.catHeadBaseColor : DefaultHeadBaseColor;
         private Color CatShadowColor => GameSettings.Active != null ? GameSettings.Active.catShadowColor : DefaultShadowColor;
         private Color HintHaloColor => GameSettings.Active != null ? GameSettings.Active.hintHaloColor : DefaultHintHaloColor;
@@ -46,7 +47,12 @@ namespace UntangleCat.Visuals
         private SpriteRenderer _outlineRenderer;
         private SpriteRenderer _faceRenderer;
         private SpriteRenderer _eyesRenderer;
+        private SpriteRenderer _iceOverlayRenderer;
+        private SpriteRenderer _badgeBgRenderer;
         private SpriteRenderer _lockRenderer;
+        private SpriteRenderer _iceBadgeRenderer;
+        private SpriteRenderer _iceDigitRendererA;
+        private SpriteRenderer _iceDigitRendererB;
 
         private Expression _expression = Expression.Normal;
         private float _blinkTimer;
@@ -59,11 +65,13 @@ namespace UntangleCat.Visuals
         private float _dizzyTimer;
         private float _slideTiltDeg;
         private float _mergeScale = 1f;
-        private float _nodeScale = 1f;
+        private float _nodeScale;
         private bool _hintActive;
         private bool _haloVisible;
         private bool _hovered;
         private bool _isLocked;
+        private bool _isKey;
+        private int _iceRemaining;
         private Vector3 _anchorPosition;
 
         public int StrandId => _strandId;
@@ -71,14 +79,14 @@ namespace UntangleCat.Visuals
         public int LayerOrder => _layerOrder;
         public Vector2 Position2D => new Vector2(_cachedTransform.localPosition.x, _cachedTransform.localPosition.y);
 
-        public void Initialize(int strandId, bool isStartEnd, int colorIndex, int layerOrder, Vector2 position, float nodeScale = 1f)
+        public void Initialize(int strandId, bool isStartEnd, int colorIndex, int layerOrder, Vector2 position, float nodeScale = 0f)
         {
             if (_cachedTransform == null) _cachedTransform = transform;
 
             _strandId = strandId;
             _isStartEnd = isStartEnd;
             _layerOrder = layerOrder;
-            _nodeScale = nodeScale > 0f ? nodeScale : 1f;
+            _nodeScale = nodeScale > 0f ? nodeScale : 0f;
             _palette = YarnColorPalette.Get(colorIndex);
             _anchorPosition = new Vector3(position.x, position.y, 0f);
             _cachedTransform.localPosition = _anchorPosition;
@@ -98,6 +106,8 @@ namespace UntangleCat.Visuals
             _haloVisible = false;
             _hovered = false;
             _isLocked = false;
+            _isKey = false;
+            _iceRemaining = 0;
 
             int baseSort = 220 + layerOrder * 10 + 3;
             int patternIdx = ((colorIndex % 4) + 4) % 4;
@@ -125,10 +135,34 @@ namespace UntangleCat.Visuals
                 _outlineRenderer = CreateSpriteChild("OutlineRing", _visualRoot, SpriteLibrary.CatOutlineRing, outlineCol, baseSort + 4);
                 _faceRenderer = CreateSpriteChild("FaceOverlay", _visualRoot, SpriteLibrary.CatFaceOverlay, Color.white, baseSort + 5);
                 _eyesRenderer = CreateSpriteChild("Eyes", _visualRoot, SpriteLibrary.CatEyesOpen, Color.white, baseSort + 6);
-                _lockRenderer = CreateSpriteChild("LockBadge", _visualRoot, SpriteLibrary.LockIcon, new Color(0.22f, 0.14f, 0.08f, 0.96f), baseSort + 7);
-                _lockRenderer.transform.localPosition = new Vector3(0.26f, -0.26f, 0f);
-                _lockRenderer.transform.localScale = new Vector3(0.36f, 0.36f, 0.36f);
+
+                _iceOverlayRenderer = CreateSpriteChild("IceOverlay", _visualRoot, SpriteLibrary.IceOverlay, Color.white, baseSort + 7);
+                _iceOverlayRenderer.enabled = false;
+
+                _badgeBgRenderer = CreateSpriteChild("BadgeBg", _visualRoot, SpriteLibrary.BadgeCircle, Color.white, baseSort + 8);
+                _badgeBgRenderer.transform.localPosition = new Vector3(0.25f, -0.24f, 0f);
+                _badgeBgRenderer.transform.localScale = new Vector3(0.42f, 0.42f, 0.42f);
+                _badgeBgRenderer.enabled = false;
+
+                _lockRenderer = CreateSpriteChild("LockBadge", _visualRoot, SpriteLibrary.LockIcon, new Color(0.22f, 0.14f, 0.08f, 0.96f), baseSort + 9);
+                _lockRenderer.transform.localPosition = new Vector3(0.25f, -0.24f, 0f);
+                _lockRenderer.transform.localScale = new Vector3(0.26f, 0.26f, 0.26f);
                 _lockRenderer.enabled = false;
+
+                _iceBadgeRenderer = CreateSpriteChild("IceBadge", _visualRoot, SpriteLibrary.IceBadge, Color.white, baseSort + 8);
+                _iceBadgeRenderer.transform.localPosition = new Vector3(0f, -0.04f, 0f);
+                _iceBadgeRenderer.transform.localScale = new Vector3(0.46f, 0.46f, 0.46f);
+                _iceBadgeRenderer.enabled = false;
+
+                _iceDigitRendererA = CreateSpriteChild("IceDigitA", _visualRoot, SpriteLibrary.GetDigitSprite(1), Color.white, baseSort + 9);
+                _iceDigitRendererA.transform.localPosition = new Vector3(0f, -0.04f, 0f);
+                _iceDigitRendererA.transform.localScale = new Vector3(0.26f, 0.26f, 0.26f);
+                _iceDigitRendererA.enabled = false;
+
+                _iceDigitRendererB = CreateSpriteChild("IceDigitB", _visualRoot, SpriteLibrary.GetDigitSprite(0), Color.white, baseSort + 9);
+                _iceDigitRendererB.transform.localPosition = new Vector3(0.08f, -0.04f, 0f);
+                _iceDigitRendererB.transform.localScale = new Vector3(0.20f, 0.20f, 0.20f);
+                _iceDigitRendererB.enabled = false;
             }
             else
             {
@@ -146,7 +180,12 @@ namespace UntangleCat.Visuals
                 _markingRenderer.color = patchCol;
                 _outlineRenderer.color = outlineCol;
                 _eyesRenderer.sprite = SpriteLibrary.CatEyesOpen;
-                _lockRenderer.enabled = false;
+                if (_iceOverlayRenderer != null) _iceOverlayRenderer.enabled = false;
+                if (_badgeBgRenderer != null) _badgeBgRenderer.enabled = false;
+                if (_lockRenderer != null) _lockRenderer.enabled = false;
+                if (_iceBadgeRenderer != null) _iceBadgeRenderer.enabled = false;
+                if (_iceDigitRendererA != null) _iceDigitRendererA.enabled = false;
+                if (_iceDigitRendererB != null) _iceDigitRendererB.enabled = false;
                 SetSortingBoost(0);
             }
         }
@@ -178,21 +217,91 @@ namespace UntangleCat.Visuals
             _outlineRenderer.sortingOrder = baseSort + 4;
             _faceRenderer.sortingOrder = baseSort + 5;
             _eyesRenderer.sortingOrder = baseSort + 6;
-            if (_lockRenderer != null) _lockRenderer.sortingOrder = baseSort + 7;
+            if (_iceOverlayRenderer != null) _iceOverlayRenderer.sortingOrder = baseSort + 7;
+            if (_badgeBgRenderer != null) _badgeBgRenderer.sortingOrder = baseSort + 8;
+            if (_lockRenderer != null) _lockRenderer.sortingOrder = baseSort + 9;
+            if (_iceBadgeRenderer != null) _iceBadgeRenderer.sortingOrder = baseSort + 8;
+            if (_iceDigitRendererA != null) _iceDigitRendererA.sortingOrder = baseSort + 9;
+            if (_iceDigitRendererB != null) _iceDigitRendererB.sortingOrder = baseSort + 9;
         }
 
         public void SetLocked(bool locked, bool playUnlockPop = false)
         {
+            SetModifierVisual(locked, false, new Color(0.22f, 0.14f, 0.08f, 0.96f), 0, playUnlockPop);
+        }
+
+        public void SetModifierVisual(bool isLocked, bool isKey, Color badgeColor, int remainingIceCount, bool playTransitionPop = false)
+        {
             bool wasLocked = _isLocked;
-            _isLocked = locked;
-            if (_lockRenderer != null) _lockRenderer.enabled = locked;
+            int prevIce = _iceRemaining;
+            _isLocked = isLocked;
+            _isKey = isKey;
+            _iceRemaining = Mathf.Max(0, remainingIceCount);
+
+            bool showLockOrKey = isLocked || isKey;
+            if (_badgeBgRenderer != null) _badgeBgRenderer.enabled = showLockOrKey;
+            if (_lockRenderer != null)
+            {
+                _lockRenderer.enabled = showLockOrKey;
+                if (showLockOrKey)
+                {
+                    _lockRenderer.sprite = isKey ? SpriteLibrary.KeyIcon : SpriteLibrary.LockIcon;
+                    _lockRenderer.color = badgeColor;
+                    float iconScale = isKey ? 0.28f : 0.26f;
+                    _lockRenderer.transform.localScale = new Vector3(iconScale, iconScale, iconScale);
+                }
+            }
+
+            bool frozen = _iceRemaining > 0;
+            if (_iceOverlayRenderer != null) _iceOverlayRenderer.enabled = frozen;
+            if (_iceBadgeRenderer != null) _iceBadgeRenderer.enabled = frozen;
+            if (_iceDigitRendererA != null && _iceDigitRendererB != null)
+            {
+                if (!frozen)
+                {
+                    _iceDigitRendererA.enabled = false;
+                    _iceDigitRendererB.enabled = false;
+                }
+                else if (_iceRemaining < 10)
+                {
+                    _iceDigitRendererA.enabled = true;
+                    _iceDigitRendererA.sprite = SpriteLibrary.GetDigitSprite(_iceRemaining);
+                    _iceDigitRendererA.transform.localPosition = new Vector3(0f, -0.04f, 0f);
+                    _iceDigitRendererA.transform.localScale = new Vector3(0.26f, 0.26f, 0.26f);
+                    _iceDigitRendererB.enabled = false;
+                }
+                else
+                {
+                    int clamped = Mathf.Min(_iceRemaining, 99);
+                    _iceDigitRendererA.enabled = true;
+                    _iceDigitRendererA.sprite = SpriteLibrary.GetDigitSprite(clamped / 10);
+                    _iceDigitRendererA.transform.localPosition = new Vector3(-0.072f, -0.04f, 0f);
+                    _iceDigitRendererA.transform.localScale = new Vector3(0.20f, 0.20f, 0.20f);
+
+                    _iceDigitRendererB.enabled = true;
+                    _iceDigitRendererB.sprite = SpriteLibrary.GetDigitSprite(clamped % 10);
+                    _iceDigitRendererB.transform.localPosition = new Vector3(0.072f, -0.04f, 0f);
+                    _iceDigitRendererB.transform.localScale = new Vector3(0.20f, 0.20f, 0.20f);
+                }
+            }
+
             if (_baseRenderer != null)
             {
-                _baseRenderer.color = locked
-                    ? Color.Lerp(CatHeadBaseColor, new Color(0.75f, 0.72f, 0.70f, 1f), 0.35f)
-                    : CatHeadBaseColor;
+                if (isLocked)
+                {
+                    _baseRenderer.color = Color.Lerp(CatHeadBaseColor, new Color(0.75f, 0.72f, 0.70f, 1f), 0.35f);
+                }
+                else if (frozen)
+                {
+                    _baseRenderer.color = Color.Lerp(CatHeadBaseColor, new Color(0.84f, 0.95f, 1.0f, 1f), 0.48f);
+                }
+                else
+                {
+                    _baseRenderer.color = CatHeadBaseColor;
+                }
             }
-            if (wasLocked && !locked && playUnlockPop)
+
+            if (playTransitionPop && ((wasLocked && !isLocked) || (prevIce > 0 && _iceRemaining != prevIce)))
             {
                 PlayTapPop();
             }

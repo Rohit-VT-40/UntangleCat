@@ -27,6 +27,22 @@ namespace UntangleCat.Core
             return strand.hasUnlockDependency && (clearedIds == null || !clearedIds.Contains(strand.unlockedBy));
         }
 
+        public static int GetRemainingIceCount(in YarnStrandData strand, HashSet<int> clearedIds)
+        {
+            if (!strand.IsIceModifier) return 0;
+            int clearedOtherCount = 0;
+            if (clearedIds != null)
+            {
+                clearedOtherCount = clearedIds.Contains(strand.id) ? Mathf.Max(0, clearedIds.Count - 1) : clearedIds.Count;
+            }
+            return Mathf.Max(0, strand.iceCount - clearedOtherCount);
+        }
+
+        public static bool IsStrandFrozen(in YarnStrandData strand, HashSet<int> clearedIds)
+        {
+            return GetRemainingIceCount(strand, clearedIds) > 0;
+        }
+
         public static bool DoesUpperBlockLower(in YarnStrandData otherCatOwner, in YarnStrandData target, float blockRadius = 0f)
         {
             if (otherCatOwner.id == target.id)
@@ -60,6 +76,8 @@ namespace UntangleCat.Core
         {
             public bool IsBlocked;
             public bool IsLockedByDependency;
+            public bool IsFrozenByIce;
+            public int RemainingIceCount;
             public float InwardT;        // 0..0.5 travel distance from each end toward midpoint
             public int BlockerStrandId;
             public bool HitBlockerStartCat;
@@ -71,7 +89,8 @@ namespace UntangleCat.Core
             int targetStrandId,
             IReadOnlyList<YarnStrandData> allStrands,
             HashSet<int> clearedIds,
-            float blockRadius = 0f)
+            float blockRadius = 0f,
+            HashSet<int> mergedIds = null)
         {
             YarnStrandData target = default;
             bool found = false;
@@ -90,7 +109,8 @@ namespace UntangleCat.Core
                 return default;
             }
 
-            if (IsStrandLocked(target, clearedIds))
+            HashSet<int> modifierCleared = mergedIds ?? clearedIds;
+            if (IsStrandLocked(target, modifierCleared))
             {
                 Vector2 lockImpact = BezierUtility.Evaluate(target, 0.06f);
                 for (int i = 0; i < allStrands.Count; i++)
@@ -110,6 +130,20 @@ namespace UntangleCat.Core
                     HitBlockerStartCat = true,
                     HitBlockerEndCat = true,
                     ImpactPosition = lockImpact
+                };
+            }
+
+            int remainingIce = GetRemainingIceCount(target, modifierCleared);
+            if (remainingIce > 0)
+            {
+                return new BlockingHitInfo
+                {
+                    IsBlocked = true,
+                    IsFrozenByIce = true,
+                    RemainingIceCount = remainingIce,
+                    InwardT = 0.05f,
+                    BlockerStrandId = -1,
+                    ImpactPosition = BezierUtility.Evaluate(target, 0.05f)
                 };
             }
 
@@ -223,6 +257,12 @@ namespace UntangleCat.Core
                 blocked = true;
                 if (outBlockingIds == null) return true;
                 outBlockingIds.Add(target.unlockedBy);
+            }
+
+            if (IsStrandFrozen(target, clearedIds))
+            {
+                blocked = true;
+                if (outBlockingIds == null) return true;
             }
 
             for (int i = 0; i < allStrands.Count; i++)

@@ -234,11 +234,24 @@ namespace UntangleCat.Core
             _moves++;
             _audio.PlayBlockedBuzz();
             _haptics.PlayBlockedBonk();
-            string toast = (_board != null && _board.LastBlockWasLock)
-                ? "Locked! Clear the linked kitty first!"
-                : (_settings != null && !string.IsNullOrEmpty(_settings.blockedToastMessage)
+            string toast;
+            if (_board != null && _board.LastBlockWasLock)
+            {
+                toast = "Locked! Clear the matching key kitty first!";
+            }
+            else if (_board != null && _board.LastBlockWasIce)
+            {
+                int rem = _board.LastBlockRemainingIce;
+                toast = rem <= 1
+                    ? "Frozen! Clear 1 more yarn to thaw!"
+                    : $"Frozen! Clear {rem} more yarns to thaw!";
+            }
+            else
+            {
+                toast = (_settings != null && !string.IsNullOrEmpty(_settings.blockedToastMessage))
                     ? _settings.blockedToastMessage
-                    : "Bonk! Another kitty is sitting on that yarn!");
+                    : "Bonk! Another kitty is sitting on that yarn!";
+            }
             _hud.ShowToast(toast);
 
             _lives = Mathf.Max(0, _lives - 1);

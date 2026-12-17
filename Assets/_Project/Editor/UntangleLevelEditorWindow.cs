@@ -42,6 +42,11 @@ namespace UntangleCat.Editor
             public Vector2[] path;
             public bool hasUnlockDependency;
             public int unlockedBy;
+            public int modifierType;
+            public string modifierColor;
+            public int unlockTargetId;
+            public bool hasUnlockTarget;
+            public int iceCount;
         }
 
         [Serializable]
@@ -597,7 +602,7 @@ namespace UntangleCat.Editor
                 DrawCatDisc(pEnd, YarnColorPalette.Get(preview.colorIndex), center, pxPerUnit, 13f, "+", false, false, false);
             }
 
-            float nodeScale = _level.nodeScale > 0f ? _level.nodeScale : 1f;
+            float relScale = GetRelativeCatScale();
             HashSet<int> currentCleared = _previewStep > 0 ? _previewCleared : _emptyCleared;
             for (int i = 0; i < _orderedStrandsCache.Count; i++)
             {
@@ -608,11 +613,15 @@ namespace UntangleCat.Editor
                 bool selected = s.id == _selectedStrandId;
                 bool hovered = s.id == _hoveredStrandId && !selected;
                 bool isLocked = BlockingSolver.IsStrandLocked(s, currentCleared);
-                bool isFree = !isLocked && !BlockingSolver.IsStrandBlocked(s.id, _level.strands, currentCleared, null, _level.blockRadius);
-                float radius = Mathf.Clamp(pxPerUnit * 0.25f * Mathf.Lerp(1f, nodeScale, 0.72f), 7f, 22f);
+                bool isKey = s.IsKeyModifier;
+                int remainingIce = BlockingSolver.GetRemainingIceCount(s, currentCleared);
+                bool isFrozen = remainingIce > 0;
+                Color badgeCol = YarnColorPalette.ResolveModifierColor(s.modifierColor);
+                bool isFree = !isLocked && !isFrozen && !BlockingSolver.IsStrandBlocked(s.id, _level.strands, currentCleared, null, _level.blockRadius);
+                float radius = Mathf.Clamp(pxPerUnit * 0.25f * Mathf.Lerp(1f, relScale, 0.72f), 7f, 22f);
 
-                DrawCatDisc(s.startPos, pal, center, pxPerUnit, radius, s.id.ToString(), selected, hovered, isFree, isLocked);
-                DrawCatDisc(s.endPos, pal, center, pxPerUnit, radius, s.id.ToString(), selected, hovered, isFree, isLocked);
+                DrawCatDisc(s.startPos, pal, center, pxPerUnit, radius, s.id.ToString(), selected, hovered, isFree, isLocked, isKey, badgeCol, remainingIce);
+                DrawCatDisc(s.endPos, pal, center, pxPerUnit, radius, s.id.ToString(), selected, hovered, isFree, isLocked, isKey, badgeCol, remainingIce);
             }
 
             for (int i = 0; i < _orderedStrandsCache.Count; i++)
@@ -672,11 +681,14 @@ namespace UntangleCat.Editor
             bool selected = s.id == _selectedStrandId;
             bool hovered = s.id == _hoveredStrandId && !selected;
             bool isStuck = !_isSolvable && !_solveOrder.Contains(s.id) && !isPreview;
-            bool isLocked = !isPreview && BlockingSolver.IsStrandLocked(s, _previewStep > 0 ? _previewCleared : _emptyCleared);
-            float alpha = ghosted ? 0.14f : (isPreview ? 0.72f : (isLocked ? 0.55f : 1f));
+            HashSet<int> curveCleared = _previewStep > 0 ? _previewCleared : _emptyCleared;
+            bool isLocked = !isPreview && BlockingSolver.IsStrandLocked(s, curveCleared);
+            bool isFrozen = !isPreview && BlockingSolver.IsStrandFrozen(s, curveCleared);
+            float alpha = ghosted ? 0.14f : (isPreview ? 0.72f : (isLocked ? 0.55f : (isFrozen ? 0.78f : 1f)));
 
-            float nodeScale = _level != null && _level.nodeScale > 0f ? _level.nodeScale : 1f;
-            float baseWidth = Mathf.Clamp(pxPerUnit * 0.135f * Mathf.Lerp(1f, nodeScale, 0.75f), 2.8f, 12f);
+            float relScale = GetRelativeCatScale();
+            float widthScale = relScale < 0.99f ? Mathf.Max(0.22f, relScale * 0.72f) : 1f;
+            float baseWidth = Mathf.Clamp(pxPerUnit * 0.135f * widthScale, 2.2f, 12f);
 
             if (isStuck && !ghosted)
             {
@@ -694,12 +706,12 @@ namespace UntangleCat.Editor
                 Handles.DrawAAPolyLine(baseWidth + 3.8f, _curvePtsCache);
             }
 
-            Color outline = pal.YarnOutline;
+            Color outline = isFrozen ? Color.Lerp(pal.YarnOutline, new Color(0.18f, 0.52f, 0.72f, 1f), 0.35f) : pal.YarnOutline;
             outline.a = alpha;
             Handles.color = outline;
             Handles.DrawAAPolyLine(baseWidth + 2.2f, _curvePtsCache);
 
-            Color main = pal.YarnMain;
+            Color main = isFrozen ? Color.Lerp(pal.YarnMain, new Color(0.74f, 0.92f, 1.0f, 1f), 0.32f) : pal.YarnMain;
             main.a = alpha;
             Handles.color = main;
             Handles.DrawAAPolyLine(baseWidth, _curvePtsCache);
@@ -715,9 +727,13 @@ namespace UntangleCat.Editor
             bool selected,
             bool hovered,
             bool isFree,
-            bool isLocked = false)
+            bool isLocked = false,
+            bool isKey = false,
+            Color badgeColor = default,
+            int remainingIce = 0)
         {
             Vector2 gui = WorldToGui(worldPos, center, pxPerUnit);
+            bool isFrozen = remainingIce > 0;
 
             float earH = radius * 0.48f;
             var leftEar = new Vector3[]
@@ -748,8 +764,20 @@ namespace UntangleCat.Editor
             }
             else if (isLocked)
             {
-                Handles.color = new Color(0.95f, 0.55f, 0.12f, 0.90f);
-                Handles.DrawSolidDisc(gui, Vector3.forward, radius + 2.5f);
+                Color c = badgeColor.a > 0f ? badgeColor : new Color(0.95f, 0.55f, 0.12f, 0.90f);
+                Handles.color = new Color(c.r, c.g, c.b, 0.92f);
+                Handles.DrawSolidDisc(gui, Vector3.forward, radius + 2.6f);
+            }
+            else if (isFrozen)
+            {
+                Handles.color = new Color(0.22f, 0.74f, 0.97f, 0.92f);
+                Handles.DrawSolidDisc(gui, Vector3.forward, radius + 2.6f);
+            }
+            else if (isKey)
+            {
+                Color c = badgeColor.a > 0f ? badgeColor : new Color(0.95f, 0.75f, 0.12f, 0.90f);
+                Handles.color = new Color(c.r, c.g, c.b, 0.92f);
+                Handles.DrawSolidDisc(gui, Vector3.forward, radius + 2.4f);
             }
             else if (isFree)
             {
@@ -759,7 +787,9 @@ namespace UntangleCat.Editor
 
             Handles.color = pal.YarnOutline;
             Handles.DrawSolidDisc(gui, Vector3.forward, radius);
-            Handles.color = isLocked ? new Color(0.84f, 0.80f, 0.76f) : new Color(1f, 0.99f, 0.97f);
+            Handles.color = isLocked
+                ? new Color(0.84f, 0.80f, 0.76f)
+                : (isFrozen ? new Color(0.84f, 0.95f, 1.0f) : new Color(1f, 0.99f, 0.97f));
             Handles.DrawSolidDisc(gui, Vector3.forward, radius * 0.82f);
 
             if (_catLabelStyle == null)
@@ -768,8 +798,28 @@ namespace UntangleCat.Editor
                 _catLabelStyle.normal.textColor = new Color(0.18f, 0.14f, 0.12f);
             }
             _catLabelStyle.fontSize = Mathf.Clamp(Mathf.RoundToInt(radius * 0.68f), 7, 13);
-            string display = isLocked ? "🔒" : label;
-            GUI.Label(new Rect(gui.x - radius, gui.y - radius, radius * 2f, radius * 2f), display, _catLabelStyle);
+            _catLabelStyle.normal.textColor = new Color(0.18f, 0.14f, 0.12f);
+            GUI.Label(new Rect(gui.x - radius, gui.y - radius, radius * 2f, radius * 2f), label, _catLabelStyle);
+
+            if (isLocked || isKey || isFrozen)
+            {
+                float badgeR = Mathf.Clamp(radius * 0.48f, 5.5f, 10f);
+                Vector2 bPos = new Vector2(gui.x + radius * 0.62f, gui.y + radius * 0.62f);
+                Color bCol = isFrozen
+                    ? new Color(0.03f, 0.56f, 0.85f, 1f)
+                    : (badgeColor.a > 0f ? badgeColor : new Color(0.28f, 0.20f, 0.14f, 1f));
+
+                Handles.color = Color.white;
+                Handles.DrawSolidDisc(bPos, Vector3.forward, badgeR + 1.4f);
+                Handles.color = bCol;
+                Handles.DrawSolidDisc(bPos, Vector3.forward, badgeR);
+
+                _catLabelStyle.fontSize = Mathf.Clamp(Mathf.RoundToInt(badgeR * 1.15f), 7, 11);
+                _catLabelStyle.normal.textColor = Color.white;
+                string badgeText = isFrozen ? remainingIce.ToString() : (isKey ? "K" : "L");
+                GUI.Label(new Rect(bPos.x - badgeR, bPos.y - badgeR, badgeR * 2f, badgeR * 2f), badgeText, _catLabelStyle);
+                _catLabelStyle.normal.textColor = new Color(0.18f, 0.14f, 0.12f);
+            }
         }
 
         private void DrawBlockingIndicators(YarnStrandData target, Vector2 center, float pxPerUnit)
@@ -782,8 +832,19 @@ namespace UntangleCat.Editor
             {
                 if (_previewStep == 0 || !_previewCleared.Contains(keyStrand.id))
                 {
-                    Handles.color = new Color(1f, 0.60f, 0.10f, 0.95f);
+                    Color linkCol = YarnColorPalette.ResolveModifierColor(target.modifierColor);
+                    Handles.color = new Color(linkCol.r, linkCol.g, linkCol.b, 0.95f);
                     Handles.DrawDottedLine(WorldToGui(keyStrand.startPos, center, pxPerUnit), targetMid, 4f);
+                }
+            }
+
+            if (target.hasUnlockTarget && TryFindStrand(target.unlockTargetId, out YarnStrandData lockStrand))
+            {
+                if (_previewStep == 0 || !_previewCleared.Contains(lockStrand.id))
+                {
+                    Color linkCol = YarnColorPalette.ResolveModifierColor(target.modifierColor);
+                    Handles.color = new Color(linkCol.r, linkCol.g, linkCol.b, 0.95f);
+                    Handles.DrawDottedLine(WorldToGui(lockStrand.startPos, center, pxPerUnit), targetMid, 4f);
                 }
             }
 
@@ -828,10 +889,24 @@ namespace UntangleCat.Editor
                 YarnColorPalette.PaletteEntry pal = YarnColorPalette.Get(hov.colorIndex);
                 string colorName = GetPaletteDisplayName(pal, hov.colorIndex);
                 BlockingSolver.IsStrandBlocked(hov.id, _level.strands, _emptyCleared, _hoverBlockersCache, _level.blockRadius);
-                string blkText = _hoverBlockersCache.Count == 0
-                    ? "Free"
-                    : (BlockingSolver.IsStrandLocked(hov, _emptyCleared) ? $"Locked (unlocks by #{hov.unlockedBy})" : "Blocked by #" + string.Join(", #", _hoverBlockersCache));
-                string hovMsg = $"Cat #{hov.id}  •  {colorName}  •  {blkText}";
+                string modTag = hov.IsKeyModifier
+                    ? $"Key ({(string.IsNullOrEmpty(hov.modifierColor) ? "link" : hov.modifierColor)} → #{hov.UnlockTargetId})  •  "
+                    : string.Empty;
+                string blkText;
+                if (BlockingSolver.IsStrandLocked(hov, _emptyCleared))
+                {
+                    string cTag = string.IsNullOrEmpty(hov.modifierColor) ? string.Empty : hov.modifierColor + ", ";
+                    blkText = $"Locked ({cTag}key #{hov.unlockedBy})";
+                }
+                else if (BlockingSolver.IsStrandFrozen(hov, _emptyCleared))
+                {
+                    blkText = $"Frozen ({hov.iceCount} yarns to thaw)";
+                }
+                else
+                {
+                    blkText = _hoverBlockersCache.Count == 0 ? "Free" : "Blocked by #" + string.Join(", #", _hoverBlockersCache);
+                }
+                string hovMsg = $"Cat #{hov.id}  •  {colorName}  •  {modTag}{blkText}";
                 float hovW = Mathf.Min(rect.width - 316f, Mathf.Max(200f, hovMsg.Length * 6.4f + 26f));
                 if (hovW > 120f)
                 {
@@ -1061,8 +1136,10 @@ namespace UntangleCat.Editor
             }
             else
             {
-                EditorGUILayout.LabelField($"Free Shape Mode  (Block R: {_level.blockRadius:0.000}, Scale: {_level.nodeScale:0.00})", EditorStyles.miniLabel);
+                EditorGUILayout.LabelField($"Free Shape Mode  (Block R: {_level.blockRadius:0.000})", EditorStyles.miniLabel);
             }
+            float defaultCatScale = _gameSettings != null ? _gameSettings.catBaseScale : 0.78f;
+            float newCatScale = Mathf.Max(0f, EditorGUILayout.FloatField($"Cat Scale (0 = {defaultCatScale:0.00})", _level.nodeScale));
             if (EditorGUI.EndChangeCheck())
             {
                 PushUndoState();
@@ -1072,6 +1149,7 @@ namespace UntangleCat.Editor
                 _gridRows = newRows;
                 _level.gridCols = newCols;
                 _level.gridRows = newRows;
+                _level.nodeScale = newCatScale;
                 _dirty = true;
                 _gamePreviewDirty = true;
             }
@@ -1200,7 +1278,18 @@ namespace UntangleCat.Editor
 
                 if (sel.hasUnlockDependency)
                 {
-                    EditorGUILayout.LabelField($"Locked until Cat #{sel.unlockedBy} clears", EditorStyles.miniBoldLabel);
+                    string cTag = string.IsNullOrEmpty(sel.modifierColor) ? "" : $"{sel.modifierColor} ";
+                    EditorGUILayout.LabelField($"Locked ({cTag}key: Cat #{sel.unlockedBy})", EditorStyles.miniBoldLabel);
+                }
+                else if (sel.IsKeyModifier)
+                {
+                    string cTag = string.IsNullOrEmpty(sel.modifierColor) ? "" : $"{sel.modifierColor} ";
+                    string tgt = sel.hasUnlockTarget ? $"Cat #{sel.unlockTargetId}" : "none";
+                    EditorGUILayout.LabelField($"Key ({cTag}unlocks {tgt})", EditorStyles.miniBoldLabel);
+                }
+                else if (sel.IsIceModifier)
+                {
+                    EditorGUILayout.LabelField($"Frozen Ice (needs {sel.iceCount} cleared yarns)", EditorStyles.miniBoldLabel);
                 }
                 if (blocked && _selectedBlockersCache.Count > 0)
                 {
@@ -1209,6 +1298,9 @@ namespace UntangleCat.Editor
 
                 GUILayout.Space(4f);
                 DrawColorPaletteSection(ref sel, selIdx);
+
+                GUILayout.Space(4f);
+                DrawModifierSection(ref sel, selIdx);
 
                 GUILayout.Space(6f);
                 DrawYarnOverlapSection(sel);
@@ -1917,11 +2009,134 @@ namespace UntangleCat.Editor
             MarkModified(recomputeOnly: false);
         }
 
+        private void DrawModifierSection(ref YarnStrandData sel, int selIdx)
+        {
+            StrandModifierType curMod = sel.EffectiveModifierType;
+            EditorGUI.BeginChangeCheck();
+            var nextMod = (StrandModifierType)EditorGUILayout.EnumPopup("Modifier", curMod);
+            if (EditorGUI.EndChangeCheck() && nextMod != curMod)
+            {
+                PushUndoState();
+                sel.modifierType = (int)nextMod;
+                if (nextMod == StrandModifierType.None)
+                {
+                    sel.hasUnlockDependency = false;
+                    sel.unlockedBy = 0;
+                    sel.hasUnlockTarget = false;
+                    sel.unlockTargetId = 0;
+                    sel.modifierColor = null;
+                    sel.iceCount = 0;
+                }
+                else if (nextMod == StrandModifierType.Lock)
+                {
+                    sel.iceCount = 0;
+                    sel.hasUnlockTarget = false;
+                    if (string.IsNullOrEmpty(sel.modifierColor)) sel.modifierColor = "green";
+                    if (!sel.hasUnlockDependency)
+                    {
+                        int fallbackKey = _level.strands.Count > 1 ? _level.strands[selIdx == 0 ? 1 : 0].id : 0;
+                        sel.unlockedBy = fallbackKey;
+                        sel.hasUnlockDependency = _level.strands.Count > 1;
+                    }
+                }
+                else if (nextMod == StrandModifierType.Key)
+                {
+                    sel.iceCount = 0;
+                    sel.hasUnlockDependency = false;
+                    if (string.IsNullOrEmpty(sel.modifierColor)) sel.modifierColor = "green";
+                }
+                else if (nextMod == StrandModifierType.Ice)
+                {
+                    sel.hasUnlockDependency = false;
+                    sel.unlockedBy = 0;
+                    sel.hasUnlockTarget = false;
+                    sel.unlockTargetId = 0;
+                    sel.modifierColor = null;
+                    if (sel.iceCount <= 0) sel.iceCount = 1;
+                }
+
+                _level.strands[selIdx] = sel;
+                MarkModified(recomputeOnly: false);
+                return;
+            }
+
+            if (curMod == StrandModifierType.Lock || curMod == StrandModifierType.Key)
+            {
+                string[] colorKeys = { "red", "green", "blue" };
+                int curColorIdx = Array.IndexOf(colorKeys, (sel.modifierColor ?? "").Trim().ToLowerInvariant());
+                if (curColorIdx < 0) curColorIdx = 0;
+                int nextColorIdx = EditorGUILayout.Popup("Key/Lock Color", curColorIdx, colorKeys);
+                if (nextColorIdx != curColorIdx || string.IsNullOrEmpty(sel.modifierColor))
+                {
+                    PushUndoState();
+                    sel.modifierColor = colorKeys[nextColorIdx];
+                    _level.strands[selIdx] = sel;
+                    MarkModified(recomputeOnly: false);
+                }
+
+                if (curMod == StrandModifierType.Lock)
+                {
+                    int nextKey = EditorGUILayout.IntField("Unlocked By ID", sel.unlockedBy);
+                    if (nextKey != sel.unlockedBy || !sel.hasUnlockDependency)
+                    {
+                        PushUndoState();
+                        sel.unlockedBy = Mathf.Max(0, nextKey);
+                        sel.hasUnlockDependency = true;
+                        _level.strands[selIdx] = sel;
+                        MarkModified(recomputeOnly: false);
+                    }
+                }
+                else
+                {
+                    int nextTarget = EditorGUILayout.IntField("Unlocks Lock ID", sel.unlockTargetId);
+                    if (nextTarget != sel.unlockTargetId || !sel.hasUnlockTarget)
+                    {
+                        PushUndoState();
+                        sel.unlockTargetId = Mathf.Max(0, nextTarget);
+                        sel.hasUnlockTarget = true;
+                        _level.strands[selIdx] = sel;
+                        MarkModified(recomputeOnly: false);
+                    }
+                }
+            }
+            else if (curMod == StrandModifierType.Ice)
+            {
+                int nextIce = Mathf.Clamp(EditorGUILayout.IntField("Clear Count", Mathf.Max(1, sel.iceCount)), 1, 99);
+                if (nextIce != sel.iceCount)
+                {
+                    PushUndoState();
+                    sel.modifierType = (int)StrandModifierType.Ice;
+                    sel.iceCount = nextIce;
+                    _level.strands[selIdx] = sel;
+                    MarkModified(recomputeOnly: false);
+                }
+            }
+        }
+
         private void DeleteStrand(int strandId)
         {
             if (!TryFindStrandIndex(strandId, out int idx)) return;
             PushUndoState();
             _level.strands.RemoveAt(idx);
+            for (int i = 0; i < _level.strands.Count; i++)
+            {
+                YarnStrandData s = _level.strands[i];
+                bool changed = false;
+                if (s.hasUnlockDependency && s.unlockedBy == strandId)
+                {
+                    s.hasUnlockDependency = false;
+                    s.unlockedBy = 0;
+                    if (s.EffectiveModifierType == StrandModifierType.Lock) s.modifierType = (int)StrandModifierType.None;
+                    changed = true;
+                }
+                if (s.hasUnlockTarget && s.unlockTargetId == strandId)
+                {
+                    s.hasUnlockTarget = false;
+                    s.unlockTargetId = 0;
+                    changed = true;
+                }
+                if (changed) _level.strands[i] = s;
+            }
             if (_selectedStrandId == strandId)
             {
                 _selectedStrandId = _level.strands.Count > 0 ? _level.strands[0].id : -1;
@@ -2121,10 +2336,17 @@ namespace UntangleCat.Editor
             if (!recomputeOnly) Repaint();
         }
 
+        private float GetRelativeCatScale()
+        {
+            float def = _gameSettings != null ? _gameSettings.catBaseScale : 0.78f;
+            float catScale = (_level != null && _level.nodeScale > 0f) ? _level.nodeScale : def;
+            return def > 0.01f ? (catScale / def) : 1f;
+        }
+
         private bool TryHitStrandElement(Vector2 mouseGui, Vector2 center, float pxPerUnit, out int strandId, out DragMode dragMode)
         {
-            float nodeScale = _level != null && _level.nodeScale > 0f ? _level.nodeScale : 1f;
-            float catRadius = Mathf.Clamp(pxPerUnit * 0.27f * Mathf.Lerp(1f, nodeScale, 0.72f), 8f, 24f);
+            float relScale = GetRelativeCatScale();
+            float catRadius = Mathf.Clamp(pxPerUnit * 0.27f * Mathf.Lerp(1f, relScale, 0.72f), 8f, 24f);
             _orderedStrandsCache.Clear();
             _orderedStrandsCache.AddRange(_level.strands);
             _orderedStrandsCache.Sort((a, b) => a.layerOrder.CompareTo(b.layerOrder));
@@ -2163,7 +2385,7 @@ namespace UntangleCat.Editor
             }
 
             Vector2 mouseWorld = GuiToWorld(mouseGui, center, pxPerUnit);
-            float curveHitDist = 0.22f * Mathf.Lerp(1f, nodeScale, 0.65f);
+            float curveHitDist = 0.22f * Mathf.Lerp(1f, relScale, 0.65f);
             for (int i = _orderedStrandsCache.Count - 1; i >= 0; i--)
             {
                 YarnStrandData s = _orderedStrandsCache[i];
@@ -2389,7 +2611,12 @@ namespace UntangleCat.Editor
                     layerOrder = s.layerOrder,
                     path = s.path != null ? (Vector2[])s.path.Clone() : null,
                     hasUnlockDependency = s.hasUnlockDependency,
-                    unlockedBy = s.unlockedBy
+                    unlockedBy = s.unlockedBy,
+                    modifierType = s.modifierType,
+                    modifierColor = s.modifierColor,
+                    unlockTargetId = s.unlockTargetId,
+                    hasUnlockTarget = s.hasUnlockTarget,
+                    iceCount = s.iceCount
                 });
             }
             return snap;
@@ -2414,7 +2641,12 @@ namespace UntangleCat.Editor
                 {
                     path = st.path != null ? (Vector2[])st.path.Clone() : null,
                     hasUnlockDependency = st.hasUnlockDependency,
-                    unlockedBy = st.unlockedBy
+                    unlockedBy = st.unlockedBy,
+                    modifierType = st.modifierType,
+                    modifierColor = st.modifierColor,
+                    unlockTargetId = st.unlockTargetId,
+                    hasUnlockTarget = st.hasUnlockTarget,
+                    iceCount = st.iceCount
                 };
                 _level.strands.Add(strand);
             }
