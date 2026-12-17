@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7fb1df1a643a455b8a6d0a1cf0828af8, type: 3}
+  m_Name: SirTestLevels
+  m_EditorClassIdentifier: Assembly-CSharp::UntangleCat.Data.LevelDatabase
+  databaseName: Sir Test Levels
+  description: 20 imported pixel-shape levels from cattangle_levels.json (with poly-paths & locks).
+  _levels:
+  - {fileID: 4900000, guid: 6e6971ca86674646a4458c33fd24692f, type: 3}
+  - {fileID: 4900000, guid: 49d65c6722b74353bb4369bdc1bd71e4, type: 3}
+  - {fileID: 4900000, guid: 2a256d0643dd409681860f06c8d213d1, type: 3}
+  - {fileID: 4900000, guid: 93bcdeabadb94ca88e5b2dd9f58d5e5c, type: 3}
+  - {fileID: 4900000, guid: 6b67ce2cee4e4185aba083498b6c4c25, type: 3}
+  - {fileID: 4900000, guid: e375a8e1d83f4d3f99091d70c67e7153, type: 3}
+  - {fileID: 4900000, guid: e61706883cdd4280869a54e7214c1ba5, type: 3}
+  - {fileID: 4900000, guid: f17a7f83de864e4d8c7df3437babd5b1, type: 3}
+  - {fileID: 4900000, guid: 01e30f3ba8a74e178308690cec6fe661, type: 3}
+  - {fileID: 4900000, guid: 6211958891314fa68a36b5f56ca082f6, type: 3}
+  - {fileID: 4900000, guid: a319352a8e474c01b74111c654caf4a1, type: 3}
+  - {fileID: 4900000, guid: c4300193ee61490d97e5bcc1e17d8124, type: 3}
+  - {fileID: 4900000, guid: c86b93acdefb4ffa94814f301a3edbdb, type: 3}
+  - {fileID: 4900000, guid: eb0f87127638454e8b615edd90706c11, type: 3}
+  - {fileID: 4900000, guid: 4c4d11843f564b629b1573d921cac2cf, type: 3}
+  - {fileID: 4900000, guid: fe4b3c0f694f4f38b17c8be3528b77ed, type: 3}
+  - {fileID: 4900000, guid: fffe15d80aef46249ef4ec4c8c5f81a8, type: 3}
+  - {fileID: 4900000, guid: 9ee9a3df459b4668a2be04ff6e0afe8a, type: 3}
+  - {fileID: 4900000, guid: 0ccdfc569a314033beef3610ba7e1bfc, type: 3}
+  - {fileID: 4900000, guid: 7762b91e656442f9aa804ef27d32680c, type: 3}

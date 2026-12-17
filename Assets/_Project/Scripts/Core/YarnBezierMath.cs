@@ -17,6 +17,10 @@ namespace UntangleCat.Core
 
         public static Vector2 Evaluate(in YarnStrandData strand, float t)
         {
+            if (strand.HasPath)
+            {
+                return EvaluatePath(strand.path, t);
+            }
             return Evaluate(strand.startPos, strand.controlPos, strand.endPos, t);
         }
 
@@ -29,12 +33,22 @@ namespace UntangleCat.Core
 
         public static Vector2 EvaluateTangent(in YarnStrandData strand, float t)
         {
+            if (strand.HasPath)
+            {
+                return EvaluatePathTangent(strand.path, t, strand.startPos, strand.endPos);
+            }
             return EvaluateTangent(strand.startPos, strand.controlPos, strand.endPos, t);
         }
 
         public static void SampleCurve(in YarnStrandData strand, int segmentCount, List<Vector2> output)
         {
             output.Clear();
+            if (strand.HasPath)
+            {
+                output.AddRange(strand.path);
+                return;
+            }
+
             int steps = Mathf.Max(2, segmentCount);
             for (int i = 0; i <= steps; i++)
             {
@@ -65,6 +79,16 @@ namespace UntangleCat.Core
         public static float EstimateLength(in YarnStrandData strand, int steps = 24)
         {
             float length = 0f;
+            if (strand.HasPath)
+            {
+                Vector2[] pts = strand.path;
+                for (int i = 1; i < pts.Length; i++)
+                {
+                    length += Vector2.Distance(pts[i - 1], pts[i]);
+                }
+                return length;
+            }
+
             Vector2 prev = strand.startPos;
             for (int i = 1; i <= steps; i++)
             {
@@ -73,6 +97,41 @@ namespace UntangleCat.Core
                 prev = curr;
             }
             return length;
+        }
+
+        private static Vector2 EvaluatePath(Vector2[] path, float t)
+        {
+            int last = path.Length - 1;
+            float f = Mathf.Clamp01(t) * last;
+            int idx = Mathf.Min(last - 1, Mathf.FloorToInt(f));
+            float frac = f - idx;
+            return Vector2.Lerp(path[idx], path[idx + 1], frac);
+        }
+
+        private static Vector2 EvaluatePathTangent(Vector2[] path, float t, Vector2 fallbackStart, Vector2 fallbackEnd)
+        {
+            int last = path.Length - 1;
+            float f = Mathf.Clamp01(t) * last;
+            int idx = Mathf.Min(last - 1, Mathf.FloorToInt(f));
+            Vector2 d = path[idx + 1] - path[idx];
+            if (d.sqrMagnitude > 1e-8f) return d.normalized;
+
+            for (int offset = 1; offset <= last; offset++)
+            {
+                if (idx + 1 + offset <= last)
+                {
+                    d = path[idx + 1 + offset] - path[idx + offset];
+                    if (d.sqrMagnitude > 1e-8f) return d.normalized;
+                }
+                if (idx - offset >= 0)
+                {
+                    d = path[idx + 1 - offset] - path[idx - offset];
+                    if (d.sqrMagnitude > 1e-8f) return d.normalized;
+                }
+            }
+
+            Vector2 span = fallbackEnd - fallbackStart;
+            return span.sqrMagnitude > 1e-8f ? span.normalized : Vector2.right;
         }
 
         public static float DistancePointToSegmentSq(Vector2 p, Vector2 a, Vector2 b)

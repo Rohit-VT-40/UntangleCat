@@ -52,8 +52,8 @@ namespace UntangleCat.Editor
         private readonly List<Vector3> _verts = new List<Vector3>((CurveSegments + 1) * 2);
         private readonly List<Vector2> _uvs = new List<Vector2>((CurveSegments + 1) * 2);
         private readonly List<int> _tris = new List<int>(CurveSegments * 6);
-        private readonly float[] _cumArc = new float[CurveSegments + 1];
-        private readonly Vector3[] _shadowPos = new Vector3[CurveSegments + 1];
+        private float[] _cumArc = new float[CurveSegments + 1];
+        private Vector3[] _shadowPos = new Vector3[CurveSegments + 1];
 
         private int _lastWidth = -1;
         private int _lastHeight = -1;
@@ -267,15 +267,17 @@ namespace UntangleCat.Editor
             Shader yarnShader = ResolveYarnShader(settings, out YarnRenderStyle yarnStyle);
             Material shadowMat = CreateOwnedMaterial(spriteShader, "PreviewYarnShadowMat");
 
-            float catScale = settings != null ? settings.catBaseScale : 0.78f;
+            float nodeScale = level.nodeScale > 0f ? level.nodeScale : 1f;
+            float widthScale = Mathf.Lerp(1f, nodeScale, 0.78f);
+            float catScale = (settings != null ? settings.catBaseScale : 0.78f) * nodeScale;
             Color catHeadBase = settings != null ? settings.catHeadBaseColor : DefaultCatHeadBaseColor;
             Color catShadow = settings != null ? settings.catShadowColor : DefaultCatShadowColor;
             Color hoverHalo = settings != null ? settings.hoverHaloColor : new Color(1f, 0.72f, 0.14f, 0.82f);
 
-            float halfWidth = settings != null ? settings.yarnHalfWidth : 0.098f;
-            float shadowWidth = settings != null ? settings.yarnShadowWidth : 0.195f;
-            float shadowOx = settings != null ? settings.yarnShadowOffset.x : 0.04f;
-            float shadowOy = settings != null ? settings.yarnShadowOffset.y : -0.06f;
+            float halfWidth = (settings != null ? settings.yarnHalfWidth : 0.098f) * widthScale;
+            float shadowWidth = (settings != null ? settings.yarnShadowWidth : 0.195f) * widthScale;
+            float shadowOx = (settings != null ? settings.yarnShadowOffset.x : 0.04f) * widthScale;
+            float shadowOy = (settings != null ? settings.yarnShadowOffset.y : -0.06f) * widthScale;
             Color yarnShadowCol = settings != null ? settings.yarnShadowColor : DefaultYarnShadowColor;
             float dashFreq = settings != null ? settings.stitchedDashFrequency : 3.6f;
             float twistFreq = settings != null ? settings.twistedFrequency : 3.1f;
@@ -287,6 +289,7 @@ namespace UntangleCat.Editor
 
                 YarnColorPalette.PaletteEntry pal = YarnColorPalette.Get(s.colorIndex);
                 bool isSelected = s.id == selectedStrandId;
+                bool isLocked = BlockingSolver.IsStrandLocked(s, hiddenStrandIds);
 
                 BuildYarnPreview(
                     s,
@@ -302,10 +305,11 @@ namespace UntangleCat.Editor
                     yarnShadowCol,
                     dashFreq,
                     twistFreq,
-                    isSelected);
+                    isSelected,
+                    isLocked);
 
-                BuildCatPreview(s.startPos, s.colorIndex, s.layerOrder, pal, settings, catScale, catHeadBase, catShadow, hoverHalo, isSelected);
-                BuildCatPreview(s.endPos, s.colorIndex, s.layerOrder, pal, settings, catScale, catHeadBase, catShadow, hoverHalo, isSelected);
+                BuildCatPreview(s.startPos, s.colorIndex, s.layerOrder, pal, settings, catScale, catHeadBase, catShadow, hoverHalo, isSelected, isLocked);
+                BuildCatPreview(s.endPos, s.colorIndex, s.layerOrder, pal, settings, catScale, catHeadBase, catShadow, hoverHalo, isSelected, isLocked);
             }
         }
 
@@ -322,11 +326,21 @@ namespace UntangleCat.Editor
             for (int i = 0; i < level.strands.Count; i++)
             {
                 YarnStrandData s = level.strands[i];
-                b.Encapsulate(s.startPos);
-                b.Encapsulate(s.endPos);
-                b.Encapsulate(BezierUtility.Evaluate(s, 0.25f));
-                b.Encapsulate(BezierUtility.Evaluate(s, 0.50f));
-                b.Encapsulate(BezierUtility.Evaluate(s, 0.75f));
+                if (s.HasPath)
+                {
+                    for (int p = 0; p < s.path.Length; p++)
+                    {
+                        b.Encapsulate(s.path[p]);
+                    }
+                }
+                else
+                {
+                    b.Encapsulate(s.startPos);
+                    b.Encapsulate(s.endPos);
+                    b.Encapsulate(BezierUtility.Evaluate(s, 0.25f));
+                    b.Encapsulate(BezierUtility.Evaluate(s, 0.50f));
+                    b.Encapsulate(BezierUtility.Evaluate(s, 0.75f));
+                }
             }
             return b;
         }
@@ -535,15 +549,20 @@ namespace UntangleCat.Editor
             Color shadowColor,
             float dashFreq,
             float twistFreq,
-            bool isSelected)
+            bool isSelected,
+            bool isLocked)
         {
             int baseSort = data.layerOrder * 10;
+            int segs = data.HasPath ? Mathf.Clamp(data.path.Length - 1, CurveSegments, 240) : CurveSegments;
+            int pointCount = segs + 1;
+            if (_cumArc.Length < pointCount) _cumArc = new float[pointCount];
+            if (_shadowPos.Length != pointCount) _shadowPos = new Vector3[pointCount];
 
             _cumArc[0] = 0f;
             Vector2 prev = data.startPos;
-            for (int i = 1; i <= CurveSegments; i++)
+            for (int i = 1; i <= segs; i++)
             {
-                Vector2 curr = BezierUtility.Evaluate(data, (float)i / CurveSegments);
+                Vector2 curr = BezierUtility.Evaluate(data, (float)i / segs);
                 _cumArc[i] = _cumArc[i - 1] + Vector2.Distance(prev, curr);
                 prev = curr;
             }
@@ -552,9 +571,9 @@ namespace UntangleCat.Editor
             _uvs.Clear();
             _tris.Clear();
 
-            for (int i = 0; i <= CurveSegments; i++)
+            for (int i = 0; i <= segs; i++)
             {
-                float t = (float)i / CurveSegments;
+                float t = (float)i / segs;
                 Vector2 pos = BezierUtility.Evaluate(data, t);
                 Vector2 tan = BezierUtility.EvaluateTangent(data, t);
                 Vector2 normal = new Vector2(-tan.y, tan.x);
@@ -570,7 +589,7 @@ namespace UntangleCat.Editor
 
                 _shadowPos[i] = new Vector3(pos.x + shadowOx, pos.y + shadowOy, 0f);
 
-                if (i < CurveSegments)
+                if (i < segs)
                 {
                     int b = i * 2;
                     _tris.Add(b);
@@ -628,13 +647,15 @@ namespace UntangleCat.Editor
                     mat.SetFloat(PropTwistFreq, twistFreq);
                 }
                 mat.SetFloat(PropHoverGlow, isSelected ? 0.65f : 0f);
-                mat.SetFloat(PropAlpha, 1f);
+                mat.SetFloat(PropAlpha, isLocked ? 0.56f : 1f);
             }
             else
             {
                 mat = CreateOwnedMaterial(spriteShader, $"PreviewYarnFallback_{data.id}");
                 mat.mainTexture = SpriteLibrary.YarnTexture;
-                mat.color = palette.YarnMain;
+                Color col = palette.YarnMain;
+                col.a = isLocked ? 0.56f : 1f;
+                mat.color = col;
             }
 
             var yarnGo = CreatePreviewChild($"YarnMesh_{data.id}", _worldRoot.transform);
@@ -656,12 +677,14 @@ namespace UntangleCat.Editor
             Color headBaseCol,
             Color shadowCol,
             Color haloCol,
-            bool isSelected)
+            bool isSelected,
+            bool isLocked)
         {
             int baseSort = 220 + layerOrder * 10 + 3;
             int patternIdx = ((colorIndex % 4) + 4) % 4;
             Color patchCol = Color.Lerp(palette.YarnMain, Color.white, 0.08f);
             Color outlineCol = Color.Lerp(palette.YarnOutline, palette.YarnMain, 0.20f);
+            Color effectiveHead = isLocked ? Color.Lerp(headBaseCol, new Color(0.75f, 0.72f, 0.70f, 1f), 0.35f) : headBaseCol;
 
             var root = CreatePreviewChild("CatPreview", _worldRoot.transform);
             root.transform.localPosition = new Vector3(pos.x, pos.y, 0f);
@@ -687,11 +710,17 @@ namespace UntangleCat.Editor
                 halo.transform.localScale = new Vector3(1.24f, 1.24f, 1.24f);
             }
 
-            CreateSpriteObj("HeadBase", root.transform, catBase, headBaseCol, baseSort + 2);
+            CreateSpriteObj("HeadBase", root.transform, catBase, effectiveHead, baseSort + 2);
             CreateSpriteObj("Marking", root.transform, catMarking, patchCol, baseSort + 3);
             CreateSpriteObj("OutlineRing", root.transform, catOutline, outlineCol, baseSort + 4);
             CreateSpriteObj("FaceOverlay", root.transform, catFace, Color.white, baseSort + 5);
             CreateSpriteObj("Eyes", root.transform, catEyes, Color.white, baseSort + 6);
+            if (isLocked)
+            {
+                var lk = CreateSpriteObj("LockBadge", root.transform, SpriteLibrary.LockIcon, new Color(0.22f, 0.14f, 0.08f, 0.96f), baseSort + 7);
+                lk.transform.localPosition = new Vector3(0.26f, -0.26f, 0f);
+                lk.transform.localScale = new Vector3(0.36f, 0.36f, 0.36f);
+            }
         }
 
         private GameObject CreatePreviewChild(string objName, Transform parent)

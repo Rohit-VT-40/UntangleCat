@@ -16,6 +16,9 @@ namespace UntangleCat.Data
         public int gridRows;
         public int gridRx;
         public int gridRy;
+        public float blockRadius;
+        public float nodeScale;
+        public bool freePlacement;
         public List<YarnStrandData> strands = new List<YarnStrandData>();
 
         public LevelData(int stageNumber, string stageName, int maxLives = 3)

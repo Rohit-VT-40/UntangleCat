@@ -6,7 +6,8 @@ namespace UntangleCat.Core
 {
     /// <summary>
     /// Determines whether a yarn strand is blocked by any other active cat node overlapping its path or ends,
-    /// ignoring pure yarn-on-yarn crossings, provides hint candidates, and validates full-level solvability.
+    /// or by an uncleared dependency lock, ignoring pure yarn-on-yarn crossings.
+    /// Provides hint candidates and validates full-level solvability.
     /// </summary>
     public static class BlockingSolver
     {
@@ -21,11 +22,24 @@ namespace UntangleCat.Core
         private static readonly List<Vector2> _polyBuffer = new List<Vector2>(SampleSegments + 1);
         private static readonly List<YarnStrandData> _activeBlockersBuffer = new List<YarnStrandData>(32);
 
-        public static bool DoesUpperBlockLower(in YarnStrandData otherCatOwner, in YarnStrandData target)
+        public static bool IsStrandLocked(in YarnStrandData strand, HashSet<int> clearedIds)
+        {
+            return strand.hasUnlockDependency && (clearedIds == null || !clearedIds.Contains(strand.unlockedBy));
+        }
+
+        public static bool DoesUpperBlockLower(in YarnStrandData otherCatOwner, in YarnStrandData target, float blockRadius = 0f)
         {
             if (otherCatOwner.id == target.id)
             {
                 return false;
+            }
+
+            if (blockRadius > 0f)
+            {
+                float rSq = blockRadius * blockRadius;
+                BezierUtility.SampleCurve(target, SampleSegments, _polyBuffer);
+                return BezierUtility.DistancePointToPolylineSq(otherCatOwner.startPos, _polyBuffer) <= rSq ||
+                       BezierUtility.DistancePointToPolylineSq(otherCatOwner.endPos, _polyBuffer) <= rSq;
             }
 
             if ((otherCatOwner.startPos - target.startPos).sqrMagnitude < CatOnCatBlockRadiusSq ||
@@ -45,6 +59,7 @@ namespace UntangleCat.Core
         public struct BlockingHitInfo
         {
             public bool IsBlocked;
+            public bool IsLockedByDependency;
             public float InwardT;        // 0..0.5 travel distance from each end toward midpoint
             public int BlockerStrandId;
             public bool HitBlockerStartCat;
@@ -55,7 +70,8 @@ namespace UntangleCat.Core
         public static BlockingHitInfo FindFirstBlockingHit(
             int targetStrandId,
             IReadOnlyList<YarnStrandData> allStrands,
-            HashSet<int> clearedIds)
+            HashSet<int> clearedIds,
+            float blockRadius = 0f)
         {
             YarnStrandData target = default;
             bool found = false;
@@ -74,6 +90,29 @@ namespace UntangleCat.Core
                 return default;
             }
 
+            if (IsStrandLocked(target, clearedIds))
+            {
+                Vector2 lockImpact = BezierUtility.Evaluate(target, 0.06f);
+                for (int i = 0; i < allStrands.Count; i++)
+                {
+                    if (allStrands[i].id == target.unlockedBy)
+                    {
+                        lockImpact = allStrands[i].startPos;
+                        break;
+                    }
+                }
+                return new BlockingHitInfo
+                {
+                    IsBlocked = true,
+                    IsLockedByDependency = true,
+                    InwardT = 0.06f,
+                    BlockerStrandId = target.unlockedBy,
+                    HitBlockerStartCat = true,
+                    HitBlockerEndCat = true,
+                    ImpactPosition = lockImpact
+                };
+            }
+
             // Collect all active other strands so any overlapping cat face blocks regardless of layer order;
             // pure yarn-on-yarn crossings are ignored.
             _activeBlockersBuffer.Clear();
@@ -90,7 +129,9 @@ namespace UntangleCat.Core
                 return default;
             }
 
-            const int marchSteps = 40;
+            float hitRadiusSq = blockRadius > 0f ? blockRadius * blockRadius : CatOnCatBlockRadiusSq;
+            int marchSteps = target.HasPath ? Mathf.Clamp(target.path.Length, 40, 180) : 40;
+
             for (int i = 0; i <= marchSteps; i++)
             {
                 float inwardT = (i / (float)marchSteps) * 0.5f;
@@ -108,7 +149,7 @@ namespace UntangleCat.Core
                     float minStartSq = dAStartSq < dBStartSq ? dAStartSq : dBStartSq;
                     float minEndSq = dAEndSq < dBEndSq ? dAEndSq : dBEndSq;
                     float minDSq = minStartSq < minEndSq ? minStartSq : minEndSq;
-                    if (minDSq < CatOnCatBlockRadiusSq)
+                    if (blockRadius > 0f ? minDSq <= hitRadiusSq : minDSq < hitRadiusSq)
                     {
                         bool hitStart = minStartSq <= minEndSq;
                         float clampedT = Mathf.Clamp(inwardT, 0.08f, 0.44f);
@@ -129,7 +170,7 @@ namespace UntangleCat.Core
             for (int b = 0; b < _activeBlockersBuffer.Count; b++)
             {
                 YarnStrandData other = _activeBlockersBuffer[b];
-                if (DoesUpperBlockLower(other, target))
+                if (DoesUpperBlockLower(other, target, blockRadius))
                 {
                     BezierUtility.SampleCurve(target, SampleSegments, _polyBuffer);
                     bool hitStart = BezierUtility.DistancePointToPolylineSq(other.startPos, _polyBuffer) <=
@@ -154,7 +195,8 @@ namespace UntangleCat.Core
             int targetStrandId,
             IReadOnlyList<YarnStrandData> allStrands,
             HashSet<int> clearedIds,
-            List<int> outBlockingIds = null)
+            List<int> outBlockingIds = null,
+            float blockRadius = 0f)
         {
             outBlockingIds?.Clear();
 
@@ -176,24 +218,34 @@ namespace UntangleCat.Core
             }
 
             bool blocked = false;
+            if (IsStrandLocked(target, clearedIds))
+            {
+                blocked = true;
+                if (outBlockingIds == null) return true;
+                outBlockingIds.Add(target.unlockedBy);
+            }
+
             for (int i = 0; i < allStrands.Count; i++)
             {
                 YarnStrandData other = allStrands[i];
                 if (other.id == targetStrandId) continue;
                 if (clearedIds != null && clearedIds.Contains(other.id)) continue;
 
-                if (DoesUpperBlockLower(other, target))
+                if (DoesUpperBlockLower(other, target, blockRadius))
                 {
                     blocked = true;
                     if (outBlockingIds == null) return true;
-                    outBlockingIds.Add(other.id);
+                    if (!outBlockingIds.Contains(other.id))
+                    {
+                        outBlockingIds.Add(other.id);
+                    }
                 }
             }
 
             return blocked;
         }
 
-        public static int FindHintStrandId(IReadOnlyList<YarnStrandData> allStrands, HashSet<int> clearedIds)
+        public static int FindHintStrandId(IReadOnlyList<YarnStrandData> allStrands, HashSet<int> clearedIds, float blockRadius = 0f)
         {
             int bestId = -1;
             int bestLayer = int.MinValue;
@@ -203,7 +255,7 @@ namespace UntangleCat.Core
                 YarnStrandData candidate = allStrands[i];
                 if (clearedIds != null && clearedIds.Contains(candidate.id)) continue;
 
-                if (!IsStrandBlocked(candidate.id, allStrands, clearedIds))
+                if (!IsStrandBlocked(candidate.id, allStrands, clearedIds, null, blockRadius))
                 {
                     if (candidate.layerOrder > bestLayer)
                     {
@@ -232,7 +284,7 @@ namespace UntangleCat.Core
             var cleared = new HashSet<int>();
             while (cleared.Count < level.strands.Count)
             {
-                int nextId = FindHintStrandId(level.strands, cleared);
+                int nextId = FindHintStrandId(level.strands, cleared, level.blockRadius);
                 if (nextId < 0)
                 {
                     return false;

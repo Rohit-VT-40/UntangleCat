@@ -95,6 +95,12 @@ namespace UntangleCat.Editor
 
         public static bool VerifyGridDots(LevelData lvl, out string error)
         {
+            if (lvl != null && lvl.freePlacement)
+            {
+                error = string.Empty;
+                return true;
+            }
+
             var seen = new HashSet<(int, int)>();
             foreach (YarnStrandData s in lvl.strands)
             {

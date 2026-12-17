@@ -23,7 +23,7 @@ namespace UntangleCat.Visuals
         private static readonly Color DefaultHoverHaloColor = new Color(1f, 0.72f, 0.14f, 0.82f);
         private static readonly Color DefaultBlockerPulseColor = new Color(0.96f, 0.25f, 0.34f, 0.95f);
 
-        private float BaseScale => GameSettings.Active != null ? GameSettings.Active.catBaseScale : 0.78f;
+        private float BaseScale => (GameSettings.Active != null ? GameSettings.Active.catBaseScale : 0.78f) * _nodeScale;
         private Color CatHeadBaseColor => GameSettings.Active != null ? GameSettings.Active.catHeadBaseColor : DefaultHeadBaseColor;
         private Color CatShadowColor => GameSettings.Active != null ? GameSettings.Active.catShadowColor : DefaultShadowColor;
         private Color HintHaloColor => GameSettings.Active != null ? GameSettings.Active.hintHaloColor : DefaultHintHaloColor;
@@ -46,6 +46,7 @@ namespace UntangleCat.Visuals
         private SpriteRenderer _outlineRenderer;
         private SpriteRenderer _faceRenderer;
         private SpriteRenderer _eyesRenderer;
+        private SpriteRenderer _lockRenderer;
 
         private Expression _expression = Expression.Normal;
         private float _blinkTimer;
@@ -58,9 +59,11 @@ namespace UntangleCat.Visuals
         private float _dizzyTimer;
         private float _slideTiltDeg;
         private float _mergeScale = 1f;
+        private float _nodeScale = 1f;
         private bool _hintActive;
         private bool _haloVisible;
         private bool _hovered;
+        private bool _isLocked;
         private Vector3 _anchorPosition;
 
         public int StrandId => _strandId;
@@ -68,13 +71,14 @@ namespace UntangleCat.Visuals
         public int LayerOrder => _layerOrder;
         public Vector2 Position2D => new Vector2(_cachedTransform.localPosition.x, _cachedTransform.localPosition.y);
 
-        public void Initialize(int strandId, bool isStartEnd, int colorIndex, int layerOrder, Vector2 position)
+        public void Initialize(int strandId, bool isStartEnd, int colorIndex, int layerOrder, Vector2 position, float nodeScale = 1f)
         {
             if (_cachedTransform == null) _cachedTransform = transform;
 
             _strandId = strandId;
             _isStartEnd = isStartEnd;
             _layerOrder = layerOrder;
+            _nodeScale = nodeScale > 0f ? nodeScale : 1f;
             _palette = YarnColorPalette.Get(colorIndex);
             _anchorPosition = new Vector3(position.x, position.y, 0f);
             _cachedTransform.localPosition = _anchorPosition;
@@ -93,6 +97,7 @@ namespace UntangleCat.Visuals
             _hintActive = false;
             _haloVisible = false;
             _hovered = false;
+            _isLocked = false;
 
             int baseSort = 220 + layerOrder * 10 + 3;
             int patternIdx = ((colorIndex % 4) + 4) % 4;
@@ -120,6 +125,10 @@ namespace UntangleCat.Visuals
                 _outlineRenderer = CreateSpriteChild("OutlineRing", _visualRoot, SpriteLibrary.CatOutlineRing, outlineCol, baseSort + 4);
                 _faceRenderer = CreateSpriteChild("FaceOverlay", _visualRoot, SpriteLibrary.CatFaceOverlay, Color.white, baseSort + 5);
                 _eyesRenderer = CreateSpriteChild("Eyes", _visualRoot, SpriteLibrary.CatEyesOpen, Color.white, baseSort + 6);
+                _lockRenderer = CreateSpriteChild("LockBadge", _visualRoot, SpriteLibrary.LockIcon, new Color(0.22f, 0.14f, 0.08f, 0.96f), baseSort + 7);
+                _lockRenderer.transform.localPosition = new Vector3(0.26f, -0.26f, 0f);
+                _lockRenderer.transform.localScale = new Vector3(0.36f, 0.36f, 0.36f);
+                _lockRenderer.enabled = false;
             }
             else
             {
@@ -137,6 +146,7 @@ namespace UntangleCat.Visuals
                 _markingRenderer.color = patchCol;
                 _outlineRenderer.color = outlineCol;
                 _eyesRenderer.sprite = SpriteLibrary.CatEyesOpen;
+                _lockRenderer.enabled = false;
                 SetSortingBoost(0);
             }
         }
@@ -168,6 +178,24 @@ namespace UntangleCat.Visuals
             _outlineRenderer.sortingOrder = baseSort + 4;
             _faceRenderer.sortingOrder = baseSort + 5;
             _eyesRenderer.sortingOrder = baseSort + 6;
+            if (_lockRenderer != null) _lockRenderer.sortingOrder = baseSort + 7;
+        }
+
+        public void SetLocked(bool locked, bool playUnlockPop = false)
+        {
+            bool wasLocked = _isLocked;
+            _isLocked = locked;
+            if (_lockRenderer != null) _lockRenderer.enabled = locked;
+            if (_baseRenderer != null)
+            {
+                _baseRenderer.color = locked
+                    ? Color.Lerp(CatHeadBaseColor, new Color(0.75f, 0.72f, 0.70f, 1f), 0.35f)
+                    : CatHeadBaseColor;
+            }
+            if (wasLocked && !locked && playUnlockPop)
+            {
+                PlayTapPop();
+            }
         }
 
         public void SetExpression(Expression expr)

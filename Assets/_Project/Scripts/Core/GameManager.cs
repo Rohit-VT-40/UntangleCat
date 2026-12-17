@@ -234,9 +234,11 @@ namespace UntangleCat.Core
             _moves++;
             _audio.PlayBlockedBuzz();
             _haptics.PlayBlockedBonk();
-            string toast = _settings != null && !string.IsNullOrEmpty(_settings.blockedToastMessage)
-                ? _settings.blockedToastMessage
-                : "Bonk! Another kitty is sitting on that yarn!";
+            string toast = (_board != null && _board.LastBlockWasLock)
+                ? "Locked! Clear the linked kitty first!"
+                : (_settings != null && !string.IsNullOrEmpty(_settings.blockedToastMessage)
+                    ? _settings.blockedToastMessage
+                    : "Bonk! Another kitty is sitting on that yarn!");
             _hud.ShowToast(toast);
 
             _lives = Mathf.Max(0, _lives - 1);

@@ -31,6 +31,7 @@ namespace UntangleCat.Core
         private float SlideDuration => _settings != null ? _settings.slideDuration : 0.46f;
         private float DefaultZoom => _settings != null ? _settings.defaultZoom : 1.0f;
         private float MaxZoom => _settings != null ? _settings.maxZoom : 2.4f;
+        private float EffectiveMaxZoom => _currentNodeScale < 0.65f ? Mathf.Max(MaxZoom, 4.0f) : MaxZoom;
         private float DoubleTapZoom => _settings != null ? _settings.doubleTapZoom : 1.85f;
 
         private static readonly WaitForSeconds BonkImpactWait = new WaitForSeconds(0.05f);
@@ -61,6 +62,8 @@ namespace UntangleCat.Core
         [SerializeField] private Transform _boardRoot;
 
         private LevelData _currentLevel;
+        private float _currentNodeScale = 1f;
+        private float _currentBlockRadius;
         private GameSettings _settings;
         private float _lastCamAspect = -1f;
         private int _hoveredStrandId = -1;
@@ -91,6 +94,7 @@ namespace UntangleCat.Core
         public event Action<int> OnStrandBlocked;
 
         public bool IsBusy => _activeAnimations > 0;
+        public bool LastBlockWasLock { get; private set; }
         public int RemainingCount => _currentLevel == null ? 0 : _currentLevel.strands.Count - _clearedIds.Count;
         public IReadOnlyCollection<int> ClearedIds => _clearedIds;
 
@@ -159,6 +163,9 @@ namespace UntangleCat.Core
 
             ClearBoardObjects();
             _currentLevel = level;
+            _currentNodeScale = level != null && level.nodeScale > 0f ? level.nodeScale : 1f;
+            _currentBlockRadius = level != null ? level.blockRadius : 0f;
+            LastBlockWasLock = false;
             _clearedIds.Clear();
 
             if (level == null) return;
@@ -168,6 +175,7 @@ namespace UntangleCat.Core
                 SpawnStrand(data);
             }
 
+            RefreshLockVisuals(playUnlockPop: false);
             RefreshDepthVisuals();
             FrameCameraToBoard();
         }
@@ -207,13 +215,14 @@ namespace UntangleCat.Core
             inst.CatEnd.SetSortingBoost(0);
             inst.CatEnd.PlayAppearPop();
 
+            RefreshLockVisuals(playUnlockPop: false);
             RefreshDepthVisuals();
         }
 
         public int GetHintStrandId()
         {
             if (_currentLevel == null) return -1;
-            return BlockingSolver.FindHintStrandId(_currentLevel.strands, _clearedIds);
+            return BlockingSolver.FindHintStrandId(_currentLevel.strands, _clearedIds, _currentBlockRadius);
         }
 
         public void ShowHint(int strandId)
@@ -282,9 +291,9 @@ namespace UntangleCat.Core
             inst.Data = data;
             inst.IsCleared = false;
             inst.IsAnimating = false;
-            inst.Yarn.Initialize(data);
-            inst.CatStart.Initialize(data.id, true, data.colorIndex, data.layerOrder, data.startPos);
-            inst.CatEnd.Initialize(data.id, false, data.colorIndex, data.layerOrder, data.endPos);
+            inst.Yarn.Initialize(data, _currentNodeScale);
+            inst.CatStart.Initialize(data.id, true, data.colorIndex, data.layerOrder, data.startPos, _currentNodeScale);
+            inst.CatEnd.Initialize(data.id, false, data.colorIndex, data.layerOrder, data.endPos, _currentNodeScale);
 
             _strands[data.id] = inst;
             _allCats.Add(inst.CatStart);
@@ -402,7 +411,7 @@ namespace UntangleCat.Core
                     if (_wasPinching && _lastPinchDist > 4f && dist > 4f)
                     {
                         float ratio = dist / _lastPinchDist;
-                        float nextZoom = Mathf.Clamp(_zoomTarget * ratio, _minZoom, MaxZoom);
+                        float nextZoom = Mathf.Clamp(_zoomTarget * ratio, _minZoom, EffectiveMaxZoom);
                         SetZoomAnchoredAtScreenPoint(nextZoom, _lastPinchMidScreenPos, midScreen);
                     }
                     _lastPinchDist = dist;
@@ -424,7 +433,7 @@ namespace UntangleCat.Core
                     Vector2 mousePos = Mouse.current.position.ReadValue();
                     if (!IsPointerOverUI(mousePos))
                     {
-                        float nextZoom = Mathf.Clamp(_zoomTarget + Mathf.Sign(scrollY) * 0.22f, _minZoom, MaxZoom);
+                        float nextZoom = Mathf.Clamp(_zoomTarget + Mathf.Sign(scrollY) * 0.22f, _minZoom, EffectiveMaxZoom);
                         SetZoomAnchoredAtScreenPoint(nextZoom, mousePos, mousePos);
                     }
                 }
@@ -433,7 +442,7 @@ namespace UntangleCat.Core
 
         private void SetZoomAnchoredAtScreenPoint(float nextZoom, Vector2 prevScreenAnchor, Vector2 currScreenAnchor)
         {
-            nextZoom = Mathf.Clamp(nextZoom, _minZoom, MaxZoom);
+            nextZoom = Mathf.Clamp(nextZoom, _minZoom, EffectiveMaxZoom);
 
             Vector2 pivot = _boardBounds.center;
             Vector2 prevW = ScreenToWorld2D(prevScreenAnchor);
@@ -603,14 +612,17 @@ namespace UntangleCat.Core
             BlockingSolver.BlockingHitInfo hit = BlockingSolver.FindFirstBlockingHit(
                 inst.Data.id,
                 _currentLevel.strands,
-                _clearedIds);
+                _clearedIds,
+                _currentBlockRadius);
 
             if (hit.IsBlocked)
             {
+                LastBlockWasLock = hit.IsLockedByDependency;
                 StartCoroutine(AnimateBlockedBonkRoutine(inst, hit));
             }
             else
             {
+                LastBlockWasLock = false;
                 StartCoroutine(AnimateClearRoutine(inst));
             }
         }
@@ -620,7 +632,7 @@ namespace UntangleCat.Core
             CatNodeView best = null;
             int bestLayer = int.MinValue;
             float bestDistSq = float.MaxValue;
-            float hitRadius = TapHitRadius;
+            float hitRadius = _currentNodeScale < 0.99f ? Mathf.Max(0.14f, TapHitRadius * _currentNodeScale) : TapHitRadius;
             float hitRadiusSq = hitRadius * hitRadius;
 
             for (int i = 0; i < _allCats.Count; i++)
@@ -875,10 +887,24 @@ namespace UntangleCat.Core
             inst.CatStart.gameObject.SetActive(false);
             inst.CatEnd.gameObject.SetActive(false);
 
+            RefreshLockVisuals(playUnlockPop: true);
             RefreshDepthVisuals();
             _activeAnimations--;
 
             OnStrandCleared?.Invoke(inst.Data.id);
+        }
+
+        private void RefreshLockVisuals(bool playUnlockPop)
+        {
+            foreach (var kv in _strands)
+            {
+                StrandInstance inst = kv.Value;
+                if (inst == null || inst.IsCleared) continue;
+                bool locked = BlockingSolver.IsStrandLocked(inst.Data, _clearedIds);
+                inst.Yarn?.SetLocked(locked);
+                inst.CatStart?.SetLocked(locked, playUnlockPop);
+                inst.CatEnd?.SetLocked(locked, playUnlockPop);
+            }
         }
 
         private void RefreshDepthVisuals()
@@ -896,11 +922,21 @@ namespace UntangleCat.Core
             for (int i = 0; i < _currentLevel.strands.Count; i++)
             {
                 YarnStrandData s = _currentLevel.strands[i];
-                bounds.Encapsulate(s.startPos);
-                bounds.Encapsulate(s.endPos);
-                bounds.Encapsulate(BezierUtility.Evaluate(s, 0.25f));
-                bounds.Encapsulate(BezierUtility.Evaluate(s, 0.50f));
-                bounds.Encapsulate(BezierUtility.Evaluate(s, 0.75f));
+                if (s.HasPath)
+                {
+                    for (int p = 0; p < s.path.Length; p++)
+                    {
+                        bounds.Encapsulate(s.path[p]);
+                    }
+                }
+                else
+                {
+                    bounds.Encapsulate(s.startPos);
+                    bounds.Encapsulate(s.endPos);
+                    bounds.Encapsulate(BezierUtility.Evaluate(s, 0.25f));
+                    bounds.Encapsulate(BezierUtility.Evaluate(s, 0.50f));
+                    bounds.Encapsulate(BezierUtility.Evaluate(s, 0.75f));
+                }
             }
 
             _boardBounds = bounds;

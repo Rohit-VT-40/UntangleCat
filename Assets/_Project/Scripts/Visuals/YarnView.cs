@@ -20,13 +20,14 @@ namespace UntangleCat.Visuals
     {
         public static YarnRenderStyle ActiveStyle = YarnRenderStyle.Stitched;
 
-        private const int CurveSegments = 32;
+        private const int DefaultCurveSegments = 32;
         private static readonly Color DefaultShadowColor = new Color(0.22f, 0.14f, 0.09f, 0.12f);
 
-        private float HalfWidth => GameSettings.Active != null ? GameSettings.Active.yarnHalfWidth : 0.098f;
-        private float ShadowWidth => GameSettings.Active != null ? GameSettings.Active.yarnShadowWidth : 0.195f;
-        private float ShadowOffsetX => GameSettings.Active != null ? GameSettings.Active.yarnShadowOffset.x : 0.04f;
-        private float ShadowOffsetY => GameSettings.Active != null ? GameSettings.Active.yarnShadowOffset.y : -0.06f;
+        private float WidthScale => Mathf.Lerp(1f, _nodeScale, 0.78f);
+        private float HalfWidth => (GameSettings.Active != null ? GameSettings.Active.yarnHalfWidth : 0.098f) * WidthScale;
+        private float ShadowWidth => (GameSettings.Active != null ? GameSettings.Active.yarnShadowWidth : 0.195f) * WidthScale;
+        private float ShadowOffsetX => (GameSettings.Active != null ? GameSettings.Active.yarnShadowOffset.x : 0.04f) * WidthScale;
+        private float ShadowOffsetY => (GameSettings.Active != null ? GameSettings.Active.yarnShadowOffset.y : -0.06f) * WidthScale;
         private Color ShadowColor => GameSettings.Active != null ? GameSettings.Active.yarnShadowColor : DefaultShadowColor;
         private float DashFreq => GameSettings.Active != null ? GameSettings.Active.stitchedDashFrequency : 3.6f;
         private float TwistFreq => GameSettings.Active != null ? GameSettings.Active.twistedFrequency : 3.1f;
@@ -45,7 +46,6 @@ namespace UntangleCat.Visuals
         private static Shader _cachedStitchedShader;
         private static Shader _cachedTwistedShader;
         private static Material _sharedShadowMaterial;
-        private static readonly Vector3[][] ShadowPosBuffers = new Vector3[CurveSegments + 2][];
 
         private YarnStrandData _data;
         private LineRenderer _shadowLine;
@@ -57,10 +57,14 @@ namespace UntangleCat.Visuals
         private bool _usingCustomShader;
         private bool _initialized;
 
-        private readonly float[] _cumArc = new float[CurveSegments + 1];
-        private readonly List<Vector3> _verts = new List<Vector3>((CurveSegments + 1) * 2);
-        private readonly List<Vector2> _uvs = new List<Vector2>((CurveSegments + 1) * 2);
-        private readonly List<int> _tris = new List<int>(CurveSegments * 6);
+        private int _curveSegments = DefaultCurveSegments;
+        private float _nodeScale = 1f;
+        private bool _isLocked;
+        private float[] _cumArc = new float[DefaultCurveSegments + 1];
+        private Vector3[] _shadowPos = new Vector3[DefaultCurveSegments + 1];
+        private readonly List<Vector3> _verts = new List<Vector3>((DefaultCurveSegments + 1) * 2);
+        private readonly List<Vector2> _uvs = new List<Vector2>((DefaultCurveSegments + 1) * 2);
+        private readonly List<int> _tris = new List<int>(DefaultCurveSegments * 6);
         private int _lastBuiltSteps = -1;
 
         private float _tStart;
@@ -74,14 +78,23 @@ namespace UntangleCat.Visuals
         public int LayerOrder => _data.layerOrder;
         public YarnStrandData Data => _data;
 
-        public void Initialize(YarnStrandData data)
+        public void Initialize(YarnStrandData data, float nodeScale = 1f)
         {
             _data = data;
+            _nodeScale = nodeScale > 0f ? nodeScale : 1f;
+            _curveSegments = data.HasPath ? Mathf.Clamp(data.path.Length - 1, DefaultCurveSegments, 320) : DefaultCurveSegments;
+            if (_cumArc.Length < _curveSegments + 1)
+            {
+                _cumArc = new float[_curveSegments + 1];
+            }
+
             _tStart = 0f;
             _tEnd = 1f;
             _shakeTimer = 0f;
             _hoverTarget = 0f;
             _hoverCurrent = 0f;
+            _isLocked = false;
+            _lastBuiltSteps = -1;
             _baseLocalPos = Vector3.zero;
             transform.localPosition = _baseLocalPos;
 
@@ -214,9 +227,9 @@ namespace UntangleCat.Visuals
         {
             _cumArc[0] = 0f;
             Vector2 prev = _data.startPos;
-            for (int i = 1; i <= CurveSegments; i++)
+            for (int i = 1; i <= _curveSegments; i++)
             {
-                float t = (float)i / CurveSegments;
+                float t = (float)i / _curveSegments;
                 Vector2 curr = BezierUtility.Evaluate(_data, t);
                 _cumArc[i] = _cumArc[i - 1] + Vector2.Distance(prev, curr);
                 prev = curr;
@@ -226,8 +239,8 @@ namespace UntangleCat.Visuals
         private float GetArcLengthAt(float t)
         {
             float clamped = Mathf.Clamp01(t);
-            float fIdx = clamped * CurveSegments;
-            int idx0 = Mathf.Min(CurveSegments - 1, Mathf.FloorToInt(fIdx));
+            float fIdx = clamped * _curveSegments;
+            int idx0 = Mathf.Min(_curveSegments - 1, Mathf.FloorToInt(fIdx));
             float frac = fIdx - idx0;
             return Mathf.Lerp(_cumArc[idx0], _cumArc[idx0 + 1], frac);
         }
@@ -268,6 +281,22 @@ namespace UntangleCat.Visuals
             if (_usingCustomShader && !Mathf.Approximately(_hoverCurrent, _hoverTarget))
             {
                 enabled = true;
+            }
+        }
+
+        public void SetLocked(bool locked)
+        {
+            if (_isLocked == locked) return;
+            _isLocked = locked;
+            if (_yarnMaterial != null && _usingCustomShader)
+            {
+                _yarnMaterial.SetFloat(PropAlpha, locked ? 0.56f : 1f);
+            }
+            else if (_yarnMaterial != null)
+            {
+                Color c = _yarnMaterial.color;
+                c.a = locked ? 0.56f : 1f;
+                _yarnMaterial.color = c;
             }
         }
 
@@ -330,15 +359,14 @@ namespace UntangleCat.Visuals
                 return;
             }
 
-            int steps = Mathf.Max(8, Mathf.CeilToInt(CurveSegments * span));
+            int steps = Mathf.Max(8, Mathf.CeilToInt(_curveSegments * span));
             int pointCount = steps + 1;
 
-            Vector3[] shadowBuf = ShadowPosBuffers[pointCount];
-            if (shadowBuf == null)
+            if (_shadowPos.Length != pointCount)
             {
-                shadowBuf = new Vector3[pointCount];
-                ShadowPosBuffers[pointCount] = shadowBuf;
+                _shadowPos = new Vector3[pointCount];
             }
+            Vector3[] shadowBuf = _shadowPos;
 
             _verts.Clear();
             _uvs.Clear();
