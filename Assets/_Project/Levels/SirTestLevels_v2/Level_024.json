@@ -1,0 +1,289 @@
+{
+    "stageNumber": 24,
+    "stageName": "Stage 24",
+    "maxLives": 3,
+    "gridCols": 7,
+    "gridRows": 14,
+    "gridRx": 0,
+    "gridRy": 0,
+    "blockRadius": 0.0,
+    "nodeScale": 0.0,
+    "freePlacement": false,
+    "strands": [
+        {
+            "id": 0,
+            "colorIndex": 0,
+            "startPos": {
+                "x": -2.341376304626465,
+                "y": 3.6208643913269045
+            },
+            "controlPos": {
+                "x": 0.0,
+                "y": 3.6000001430511476
+            },
+            "endPos": {
+                "x": 2.341376304626465,
+                "y": 3.6034562587738039
+            },
+            "layerOrder": 0,
+            "path": [],
+            "hasUnlockDependency": false,
+            "unlockedBy": 0,
+            "modifierType": 0,
+            "modifierColor": "",
+            "unlockTargetId": 0,
+            "hasUnlockTarget": false,
+            "iceCount": 0
+        },
+        {
+            "id": 1,
+            "colorIndex": 1,
+            "startPos": {
+                "x": -1.600000023841858,
+                "y": 3.6000001430511476
+            },
+            "controlPos": {
+                "x": -1.5888983011245728,
+                "y": 1.8766999244689942
+            },
+            "endPos": {
+                "x": -1.600000023841858,
+                "y": 0.4000000059604645
+            },
+            "layerOrder": 1,
+            "path": [],
+            "hasUnlockDependency": false,
+            "unlockedBy": 0,
+            "modifierType": 0,
+            "modifierColor": "",
+            "unlockTargetId": 0,
+            "hasUnlockTarget": false,
+            "iceCount": 0
+        },
+        {
+            "id": 2,
+            "colorIndex": 2,
+            "startPos": {
+                "x": 1.6015396118164063,
+                "y": 3.6143696308135988
+            },
+            "controlPos": {
+                "x": 1.588127851486206,
+                "y": 1.8194925785064698
+            },
+            "endPos": {
+                "x": 1.600000023841858,
+                "y": 0.4000000059604645
+            },
+            "layerOrder": 2,
+            "path": [],
+            "hasUnlockDependency": false,
+            "unlockedBy": 0,
+            "modifierType": 0,
+            "modifierColor": "",
+            "unlockTargetId": 0,
+            "hasUnlockTarget": false,
+            "iceCount": 0
+        },
+        {
+            "id": 3,
+            "colorIndex": 3,
+            "startPos": {
+                "x": -0.800000011920929,
+                "y": 0.4000000059604645
+            },
+            "controlPos": {
+                "x": 0.0,
+                "y": 0.4000000059604645
+            },
+            "endPos": {
+                "x": 0.800000011920929,
+                "y": 0.4000000059604645
+            },
+            "layerOrder": 3,
+            "path": [],
+            "hasUnlockDependency": false,
+            "unlockedBy": 0,
+            "modifierType": 0,
+            "modifierColor": "",
+            "unlockTargetId": 0,
+            "hasUnlockTarget": false,
+            "iceCount": 0
+        },
+        {
+            "id": 4,
+            "colorIndex": 4,
+            "startPos": {
+                "x": -0.800000011920929,
+                "y": 2.0
+            },
+            "controlPos": {
+                "x": 0.0,
+                "y": 2.0
+            },
+            "endPos": {
+                "x": 0.800000011920929,
+                "y": 2.0
+            },
+            "layerOrder": 4,
+            "path": [],
+            "hasUnlockDependency": false,
+            "unlockedBy": 0,
+            "modifierType": 0,
+            "modifierColor": "",
+            "unlockTargetId": 0,
+            "hasUnlockTarget": false,
+            "iceCount": 0
+        },
+        {
+            "id": 5,
+            "colorIndex": 5,
+            "startPos": {
+                "x": -1.600000023841858,
+                "y": -0.4000000059604645
+            },
+            "controlPos": {
+                "x": -1.5888980627059937,
+                "y": -1.9515570402145386
+            },
+            "endPos": {
+                "x": -1.600000023841858,
+                "y": -2.799999952316284
+            },
+            "layerOrder": 5,
+            "path": [],
+            "hasUnlockDependency": false,
+            "unlockedBy": 0,
+            "modifierType": 0,
+            "modifierColor": "",
+            "unlockTargetId": 0,
+            "hasUnlockTarget": false,
+            "iceCount": 0
+        },
+        {
+            "id": 6,
+            "colorIndex": 6,
+            "startPos": {
+                "x": 1.600000023841858,
+                "y": -0.4000000059604645
+            },
+            "controlPos": {
+                "x": 1.600000023841858,
+                "y": -1.600000023841858
+            },
+            "endPos": {
+                "x": 1.600000023841858,
+                "y": -2.799999952316284
+            },
+            "layerOrder": 6,
+            "path": [],
+            "hasUnlockDependency": false,
+            "unlockedBy": 0,
+            "modifierType": 0,
+            "modifierColor": "",
+            "unlockTargetId": 0,
+            "hasUnlockTarget": false,
+            "iceCount": 0
+        },
+        {
+            "id": 7,
+            "colorIndex": 7,
+            "startPos": {
+                "x": -2.4980483055114748,
+                "y": -2.7678723335266115
+            },
+            "controlPos": {
+                "x": 0.0,
+                "y": -2.799999952316284
+            },
+            "endPos": {
+                "x": 2.4632322788238527,
+                "y": -2.785280227661133
+            },
+            "layerOrder": 7,
+            "path": [],
+            "hasUnlockDependency": false,
+            "unlockedBy": 0,
+            "modifierType": 0,
+            "modifierColor": "",
+            "unlockTargetId": 0,
+            "hasUnlockTarget": false,
+            "iceCount": 0
+        },
+        {
+            "id": 8,
+            "colorIndex": 8,
+            "startPos": {
+                "x": -1.600000023841858,
+                "y": -3.6000001430511476
+            },
+            "controlPos": {
+                "x": -0.800000011920929,
+                "y": -4.400000095367432
+            },
+            "endPos": {
+                "x": -0.08405504375696182,
+                "y": -5.286128520965576
+            },
+            "layerOrder": 8,
+            "path": [],
+            "hasUnlockDependency": false,
+            "unlockedBy": 0,
+            "modifierType": 0,
+            "modifierColor": "",
+            "unlockTargetId": 0,
+            "hasUnlockTarget": false,
+            "iceCount": 0
+        },
+        {
+            "id": 9,
+            "colorIndex": 9,
+            "startPos": {
+                "x": 1.600000023841858,
+                "y": -3.6000001430511476
+            },
+            "controlPos": {
+                "x": 1.2000000476837159,
+                "y": -4.400000095367432
+            },
+            "endPos": {
+                "x": 0.7005981802940369,
+                "y": -5.285525798797607
+            },
+            "layerOrder": 9,
+            "path": [],
+            "hasUnlockDependency": false,
+            "unlockedBy": 0,
+            "modifierType": 0,
+            "modifierColor": "",
+            "unlockTargetId": 0,
+            "hasUnlockTarget": false,
+            "iceCount": 0
+        },
+        {
+            "id": 10,
+            "colorIndex": 10,
+            "startPos": {
+                "x": 0.0,
+                "y": -0.4000000059604645
+            },
+            "controlPos": {
+                "x": 0.0,
+                "y": -1.2000000476837159
+            },
+            "endPos": {
+                "x": 0.06020050868391991,
+                "y": -4.368836879730225
+            },
+            "layerOrder": 10,
+            "path": [],
+            "hasUnlockDependency": false,
+            "unlockedBy": 0,
+            "modifierType": 0,
+            "modifierColor": "",
+            "unlockTargetId": 0,
+            "hasUnlockTarget": false,
+            "iceCount": 0
+        }
+    ]
+}

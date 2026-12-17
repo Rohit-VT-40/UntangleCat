@@ -13,8 +13,15 @@ MonoBehaviour:
   m_Name: SirTestLevels_v2
   m_EditorClassIdentifier: Assembly-CSharp::UntangleCat.Data.LevelDatabase
   databaseName: Sir Test Levels v2
-  description: 20 imported portrait levels from cattangle_levels_v2.json (with colored Locks/Keys & Ice countdowns).
+  description: 20 imported portrait levels from cattangle_levels_v2.json (with colored
+    Locks/Keys & Ice countdowns).
   _levels:
+  - {fileID: 4900000, guid: 2c7df316ed0430044b5bdf1c91e0312f, type: 3}
+  - {fileID: 4900000, guid: 7b16ace7ab67dc644827bd78f1dcf6c5, type: 3}
+  - {fileID: 4900000, guid: 689cfd26ad507194282c472e8c68d787, type: 3}
+  - {fileID: 4900000, guid: 38c3eb408640fbb4981952ad2e8f9d5e, type: 3}
+  - {fileID: 4900000, guid: b4699dac73ef4aa4698e9b3a91a5b002, type: 3}
+  - {fileID: 4900000, guid: a794f370be46f2f41b4ff94df7a7ed81, type: 3}
   - {fileID: 4900000, guid: 734bab75a956420384b449ddda16400d, type: 3}
   - {fileID: 4900000, guid: 0fa4cedd5cc44df5a581e3466624892c, type: 3}
   - {fileID: 4900000, guid: c7c4aee7c07045ae8c1a630ef25da5e8, type: 3}

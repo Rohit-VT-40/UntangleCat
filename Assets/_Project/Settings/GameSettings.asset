@@ -28,7 +28,7 @@ MonoBehaviour:
   maxZoom: 2.4
   doubleTapZoom: 1.85
   yarnRenderStyle: 0
-  yarnHalfWidth: 0.098
+  yarnHalfWidth: 0.13
   yarnShadowWidth: 0.195
   yarnShadowOffset: {x: 0.04, y: -0.06}
   yarnShadowColor: {r: 0.22, g: 0.14, b: 0.09, a: 0.12}
@@ -95,10 +95,15 @@ MonoBehaviour:
     YarnOutline: {r: 0.2, g: 0.254902, b: 0.329412, a: 1}
     CatFur: {r: 0.580392, g: 0.639216, b: 0.721569, a: 1}
     CatAccent: {r: 0.886275, g: 0.909804, b: 0.941176, a: 1}
-  catBaseScale: 0.78
+  - Name: Color 13
+    YarnMain: {r: 0.92, g: 0.36064008, b: 0.18399999, a: 1}
+    YarnOutline: {r: 0.5888, g: 0.23080964, b: 0.11775999, a: 1}
+    CatFur: {r: 0.9392, g: 0.5140865, b: 0.37984, a: 1}
+    CatAccent: {r: 0.9776, g: 0.82097924, b: 0.77152, a: 1}
+  catBaseScale: 1
   catHeadBaseColor: {r: 1, g: 0.992, b: 0.976, a: 1}
   catShadowColor: {r: 0.22, g: 0.14, b: 0.08, a: 0.16}
-  hintHaloColor: {r: 1, g: 0.58, b: 0.08, a: 0.95}
+  hintHaloColor: {r: 0.16470589, g: 0.16470589, b: 0.16470589, a: 0.95}
   hoverHaloColor: {r: 1, g: 0.72, b: 0.14, a: 0.82}
   blockerPulseColor: {r: 0.96, g: 0.25, b: 0.34, a: 0.95}
   woodTilesPerScreenHeight: 1.6
