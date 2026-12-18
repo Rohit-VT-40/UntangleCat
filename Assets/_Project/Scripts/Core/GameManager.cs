@@ -246,6 +246,10 @@ namespace UntangleCat.Core
                     ? "Frozen! Clear 1 more yarn to thaw!"
                     : $"Frozen! Clear {rem} more yarns to thaw!";
             }
+            else if (_board != null && _board.LastBlockWasLayer)
+            {
+                toast = "Blocked! Another yarn crosses over this one!";
+            }
             else
             {
                 toast = (_settings != null && !string.IsNullOrEmpty(_settings.blockedToastMessage))

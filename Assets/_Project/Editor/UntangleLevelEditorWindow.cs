@@ -69,6 +69,7 @@ namespace UntangleCat.Editor
             public float blockRadius;
             public float nodeScale;
             public bool freePlacement;
+            public bool layerBlocking;
             public List<StrandSnapshot> strands = new List<StrandSnapshot>();
         }
 
@@ -93,7 +94,11 @@ namespace UntangleCat.Editor
         private int _dragPathVertexIndex = -1;
         private (int col, int row) _newStartDot;
         private Vector2 _dragCursorWorld;
+        [SerializeField] private float _freehandSmoothness = 0.78f;
+        [SerializeField] private bool _freehandSharpCorners = false;
+        [SerializeField] private bool _polySmoothCurve = true;
         private readonly List<Vector2> _activeDrawPoints = new List<Vector2>(128);
+        private readonly List<Vector2> _liveSmoothPreviewPts = new List<Vector2>(256);
         private Vector3[] _activeDrawPreviewCache = new Vector3[0];
         private bool _hasLockedDragBounds;
         private Bounds _lockedDragBounds;
@@ -357,6 +362,20 @@ namespace UntangleCat.Editor
             DrawToolModeButton(DrawToolMode.Curve, "Curve", 50f);
             DrawToolModeButton(DrawToolMode.PolyClick, "Poly Points", 74f);
             DrawToolModeButton(DrawToolMode.FreehandPen, "Freehand", 68f);
+
+            if (_toolMode == DrawToolMode.FreehandPen)
+            {
+                GUILayout.Space(6f);
+                GUILayout.Label(new GUIContent("Smooth:", "Auto-smooth hand strokes to clean spline curves"), EditorStyles.miniLabel, GUILayout.Width(48f));
+                _freehandSmoothness = GUILayout.HorizontalSlider(_freehandSmoothness, 0f, 1f, GUILayout.Width(68f));
+                GUILayout.Label($"{Mathf.RoundToInt(_freehandSmoothness * 100f)}%", EditorStyles.miniLabel, GUILayout.Width(32f));
+                _freehandSharpCorners = GUILayout.Toggle(_freehandSharpCorners, new GUIContent("Sharp Corners", "Preserve sharp pointed corners instead of rounding wavy curves smoothly"), EditorStyles.toolbarButton, GUILayout.Width(86f));
+            }
+            else if (_toolMode == DrawToolMode.PolyClick)
+            {
+                GUILayout.Space(6f);
+                _polySmoothCurve = GUILayout.Toggle(_polySmoothCurve, new GUIContent("Curve Fit", "Fit a silky spline through clicked waypoints instead of sharp corners"), EditorStyles.toolbarButton, GUILayout.Width(68f));
+            }
 
             if (_dragMode == DragMode.DrawPolyClick && _activeDrawPoints.Count > 0)
             {
@@ -769,7 +788,7 @@ namespace UntangleCat.Editor
                             int remainingIce = BlockingSolver.GetRemainingIceCount(s, currentCleared);
                             bool isFrozen = remainingIce > 0;
                             Color badgeCol = YarnColorPalette.ResolveModifierColor(s.modifierColor);
-                            bool isFree = !isLocked && !isFrozen && !BlockingSolver.IsStrandBlocked(s.id, _level.strands, currentCleared, null, _level.blockRadius);
+                            bool isFree = !isLocked && !isFrozen && !BlockingSolver.IsStrandBlocked(s.id, _level.strands, currentCleared, null, _level.blockRadius, _level.layerBlocking);
                             float radius = Mathf.Clamp(pxPerUnit * 0.25f * Mathf.Lerp(1f, relScale, 0.72f), 7f, 22f);
 
                             DrawCatDisc(s.startPos, pal, localOrigin, pxPerUnit, radius, s.id.ToString(), selected, hovered, isFree, isLocked, isKey, badgeCol, remainingIce);
@@ -889,6 +908,12 @@ namespace UntangleCat.Editor
             {
                 Handles.color = new Color(1f, 1f, 1f, 0.85f);
                 Handles.DrawAAPolyLine(baseWidth + 3.8f, _curvePtsCache);
+            }
+
+            if (!ghosted && !isStuck && !selected && !hovered)
+            {
+                Handles.color = new Color(0.99f, 0.985f, 0.97f, alpha * 0.88f);
+                Handles.DrawAAPolyLine(baseWidth + 4.0f, _curvePtsCache);
             }
 
             Color outline = isFrozen ? Color.Lerp(pal.YarnOutline, new Color(0.18f, 0.52f, 0.72f, 1f), 0.35f) : pal.YarnOutline;
@@ -1050,6 +1075,15 @@ namespace UntangleCat.Editor
                     Handles.color = new Color(0.95f, 0.25f, 0.20f, 0.9f);
                     Handles.DrawDottedLine(WorldToGui(other.endPos, center, pxPerUnit), targetMid, 4f);
                 }
+                if (_level.layerBlocking && other.layerOrder > target.layerOrder)
+                {
+                    BezierUtility.SampleCurve(other, 28, _crossPolyB);
+                    if (BezierUtility.TryFindFirstPolylineCrossing(_blockingPolyCache, _crossPolyB, out Vector2 crossPt))
+                    {
+                        Handles.color = new Color(0.95f, 0.52f, 0.14f, 0.92f);
+                        Handles.DrawDottedLine(WorldToGui(crossPt, center, pxPerUnit), targetMid, 4f);
+                    }
+                }
             }
         }
 
@@ -1060,10 +1094,11 @@ namespace UntangleCat.Editor
                 _legendStyle = new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.MiddleCenter };
             }
 
-            Rect pill = new Rect(rect.x + 10f, rect.y + 8f, 290f, 24f);
+            Rect pill = new Rect(rect.x + 10f, rect.y + 8f, 310f, 24f);
             EditorGUI.DrawRect(pill, new Color(0.12f, 0.10f, 0.09f, 0.78f));
             _legendStyle.normal.textColor = _isSolvable ? new Color(0.55f, 0.98f, 0.62f) : new Color(1f, 0.45f, 0.45f);
             string shapeTag = _level.freePlacement ? "Free Shape" : $"Grid {_gridCols}×{_gridRows}";
+            if (_level.layerBlocking) shapeTag += " • LayerBlk";
             string msg = _isSolvable
                 ? $"SOLVABLE  |  {shapeTag}  |  Free: {_level.strands.Count - _blockedAtStart.Count}/{_level.strands.Count}"
                 : $"DEADLOCK  |  {_level.strands.Count - _solveOrder.Count} strands stuck";
@@ -1073,7 +1108,7 @@ namespace UntangleCat.Editor
             {
                 YarnColorPalette.PaletteEntry pal = YarnColorPalette.Get(hov.colorIndex);
                 string colorName = GetPaletteDisplayName(pal, hov.colorIndex);
-                BlockingSolver.IsStrandBlocked(hov.id, _level.strands, _emptyCleared, _hoverBlockersCache, _level.blockRadius);
+                BlockingSolver.IsStrandBlocked(hov.id, _level.strands, _emptyCleared, _hoverBlockersCache, _level.blockRadius, _level.layerBlocking);
                 string modTag = hov.IsKeyModifier
                     ? $"Key ({(string.IsNullOrEmpty(hov.modifierColor) ? "link" : hov.modifierColor)} → #{hov.UnlockTargetId})  •  "
                     : string.Empty;
@@ -1107,16 +1142,41 @@ namespace UntangleCat.Editor
 
         private void DrawActivePolyPreview(YarnColorPalette.PaletteEntry pal, Vector2 center, float pxPerUnit, bool showWaypoints)
         {
-            int count = _activeDrawPoints.Count;
-            if (count == 0) return;
+            int rawCount = _activeDrawPoints.Count;
+            if (rawCount == 0) return;
 
-            if (_activeDrawPreviewCache.Length != count)
+            List<Vector2> curvePts = _activeDrawPoints;
+            if (!showWaypoints && _dragMode == DragMode.DrawFreehand)
             {
-                _activeDrawPreviewCache = new Vector3[count];
+                FreehandCurveUtility.BuildLiveFreehandPreview(_activeDrawPoints, _dragCursorWorld, _freehandSmoothness, _freehandSharpCorners, _liveSmoothPreviewPts);
+                if (_liveSmoothPreviewPts.Count >= 2) curvePts = _liveSmoothPreviewPts;
             }
-            for (int i = 0; i < count; i++)
+            else if (showWaypoints && _polySmoothCurve)
             {
-                _activeDrawPreviewCache[i] = WorldToGui(_activeDrawPoints[i], center, pxPerUnit);
+                _liveSmoothPreviewPts.Clear();
+                _liveSmoothPreviewPts.AddRange(_activeDrawPoints);
+                if (Vector2.Distance(_activeDrawPoints[rawCount - 1], _dragCursorWorld) >= 0.05f)
+                {
+                    _liveSmoothPreviewPts.Add(_dragCursorWorld);
+                }
+                if (_liveSmoothPreviewPts.Count >= 3)
+                {
+                    curvePts = FreehandCurveUtility.FitSplineThroughAnchors(_liveSmoothPreviewPts, 0.09f);
+                }
+                else
+                {
+                    curvePts = _liveSmoothPreviewPts;
+                }
+            }
+
+            int curveCount = curvePts.Count;
+            if (_activeDrawPreviewCache.Length != curveCount)
+            {
+                _activeDrawPreviewCache = new Vector3[curveCount];
+            }
+            for (int i = 0; i < curveCount; i++)
+            {
+                _activeDrawPreviewCache[i] = WorldToGui(curvePts[i], center, pxPerUnit);
             }
 
             Color outline = pal.YarnOutline;
@@ -1124,7 +1184,7 @@ namespace UntangleCat.Editor
             Color main = pal.YarnMain;
             main.a = 0.85f;
 
-            if (count >= 2)
+            if (curveCount >= 2)
             {
                 Handles.color = outline;
                 Handles.DrawAAPolyLine(7.5f, _activeDrawPreviewCache);
@@ -1132,19 +1192,20 @@ namespace UntangleCat.Editor
                 Handles.DrawAAPolyLine(5.0f, _activeDrawPreviewCache);
             }
 
-            Vector2 lastGui = _activeDrawPreviewCache[count - 1];
+            Vector2 lastRawGui = WorldToGui(_activeDrawPoints[rawCount - 1], center, pxPerUnit);
             Vector2 cursorGui = WorldToGui(_dragCursorWorld, center, pxPerUnit);
             if (showWaypoints)
             {
-                Handles.color = new Color(main.r, main.g, main.b, 0.75f);
-                Handles.DrawDottedLine(lastGui, cursorGui, 4f);
+                Handles.color = new Color(main.r, main.g, main.b, 0.55f);
+                Handles.DrawDottedLine(lastRawGui, cursorGui, 4f);
 
-                for (int i = 1; i < count; i++)
+                for (int i = 1; i < rawCount; i++)
                 {
+                    Vector2 wpGui = WorldToGui(_activeDrawPoints[i], center, pxPerUnit);
                     Handles.color = Color.white;
-                    Handles.DrawSolidDisc(_activeDrawPreviewCache[i], Vector3.forward, 5.5f);
+                    Handles.DrawSolidDisc(wpGui, Vector3.forward, 5.5f);
                     Handles.color = new Color(0.15f, 0.55f, 0.95f);
-                    Handles.DrawSolidDisc(_activeDrawPreviewCache[i], Vector3.forward, 3.7f);
+                    Handles.DrawSolidDisc(wpGui, Vector3.forward, 3.7f);
                 }
             }
 
@@ -1400,7 +1461,7 @@ namespace UntangleCat.Editor
                 }
                 else if (_dragMode == DragMode.DrawFreehand)
                 {
-                    if (_activeDrawPoints.Count == 0 || Vector2.Distance(_activeDrawPoints[_activeDrawPoints.Count - 1], cursorWorld) >= 0.055f)
+                    if (_activeDrawPoints.Count == 0 || Vector2.Distance(_activeDrawPoints[_activeDrawPoints.Count - 1], cursorWorld) >= 0.03f)
                     {
                         _activeDrawPoints.Add(cursorWorld);
                     }
@@ -1579,6 +1640,9 @@ namespace UntangleCat.Editor
             }
             float defaultCatScale = _gameSettings != null ? _gameSettings.catBaseScale : 0.78f;
             float newCatScale = Mathf.Max(0f, EditorGUILayout.FloatField($"Cat Scale (0 = {defaultCatScale:0.00})", _level.nodeScale));
+            bool newLayerBlocking = EditorGUILayout.Toggle(
+                new GUIContent("Layer Crossing Blocks", "Dual Blocking (v4): a higher-layer yarn crossing over a lower yarn also blocks it."),
+                _level.layerBlocking);
             if (EditorGUI.EndChangeCheck())
             {
                 PushUndoState();
@@ -1590,6 +1654,7 @@ namespace UntangleCat.Editor
                 _level.gridRows = newRows;
                 _level.blockRadius = newBlockRadius;
                 _level.nodeScale = newCatScale;
+                _level.layerBlocking = newLayerBlocking;
                 _dirty = true;
                 _gamePreviewDirty = true;
                 RecomputeValidation();
@@ -1749,15 +1814,20 @@ namespace UntangleCat.Editor
                 GUILayout.Space(4f);
                 if (sel.HasPath)
                 {
+                    bool densePath = sel.path.Length > 40;
                     EditorGUILayout.LabelField($"Poly-Path ({sel.path.Length} points)", EditorStyles.miniBoldLabel);
-                    string tip = sel.path.Length <= 40
-                        ? "Drag white dots • Shift+Click path: +pt • Alt+Click dot: -pt"
-                        : "Dense path (>40 pts) — click Simplify to edit corners on canvas.";
+                    string tip = densePath
+                        ? "Smooth curve (>40 pts) — click 'Edit Handles' to tweak control dots, then 'Smooth' to refit."
+                        : "Drag white dots • Shift+Click path: +pt • Alt+Click dot: -pt";
                     EditorGUILayout.LabelField(tip, EditorStyles.wordWrappedMiniLabel);
                     EditorGUILayout.BeginHorizontal();
                     GUI.enabled = sel.path.Length > 2;
-                    if (GUILayout.Button("Simplify")) SimplifyStrandPath(selIdx, sel.path.Length > 40 ? 0.08f : 0.14f);
-                    GUI.enabled = sel.path.Length >= 3 && sel.path.Length <= 40;
+                    if (GUILayout.Button(densePath ? "Edit Handles" : "Simplify"))
+                    {
+                        if (densePath) SimplifyToEditableHandles(selIdx, 16);
+                        else SimplifyStrandPath(selIdx, 0.14f);
+                    }
+                    GUI.enabled = sel.path.Length >= 3;
                     if (GUILayout.Button("Smooth")) SmoothStrandPath(selIdx);
                     GUI.enabled = true;
                     if (GUILayout.Button("To Curve")) ConvertPolyToBezier(selIdx);
@@ -1858,11 +1928,15 @@ namespace UntangleCat.Editor
                 menu.AddSeparator("");
                 if (sel.HasPath)
                 {
-                    if (sel.path.Length > 2)
+                    if (sel.path.Length > 40)
                     {
-                        menu.AddItem(new GUIContent("Simplify Poly-Path"), false, () => SimplifyStrandPath(idx, sel.path.Length > 40 ? 0.08f : 0.14f));
+                        menu.AddItem(new GUIContent("Edit Handles (Reduce to Control Dots)"), false, () => SimplifyToEditableHandles(idx, 16));
                     }
-                    if (sel.path.Length >= 3 && sel.path.Length <= 40)
+                    else if (sel.path.Length > 2)
+                    {
+                        menu.AddItem(new GUIContent("Simplify Poly-Path"), false, () => SimplifyStrandPath(idx, 0.14f));
+                    }
+                    if (sel.path.Length >= 3)
                     {
                         menu.AddItem(new GUIContent("Smooth Poly-Path"), false, () => SmoothStrandPath(idx));
                     }
@@ -2643,7 +2717,10 @@ namespace UntangleCat.Editor
                 }
 
                 CommitUndoSnapshot(_pendingDragUndo);
-                AddNewPolyStrand(_activeDrawPoints);
+                List<Vector2> finalPts = _polySmoothCurve && _activeDrawPoints.Count >= 3
+                    ? FreehandCurveUtility.FitSplineThroughAnchors(_activeDrawPoints)
+                    : _activeDrawPoints;
+                AddNewPolyStrand(finalPts);
             }
 
             _pendingDragUndo = null;
@@ -2659,7 +2736,7 @@ namespace UntangleCat.Editor
         private void FinishFreehandStrand(Vector2 releaseWorld)
         {
             if (_activeDrawPoints.Count == 0) return;
-            if (Vector2.Distance(_activeDrawPoints[_activeDrawPoints.Count - 1], releaseWorld) >= 0.03f)
+            if (Vector2.Distance(_activeDrawPoints[_activeDrawPoints.Count - 1], releaseWorld) >= 0.02f)
             {
                 _activeDrawPoints.Add(releaseWorld);
             }
@@ -2673,20 +2750,18 @@ namespace UntangleCat.Editor
             }
             if (totalLen < 0.24f) return;
 
-            List<Vector2> simplified = SimplifyPolyline(_activeDrawPoints, 0.07f);
-            if (simplified.Count < 2) return;
-
+            Vector2? snapEnd = null;
             if (!_level.freePlacement)
             {
-                if (TryGetClosestGridDot(simplified[simplified.Count - 1], 0.85f, out int ec, out int er) && !IsDotOccupied(ec, er))
+                if (TryGetClosestGridDot(releaseWorld, 0.85f, out int ec, out int er) && !IsDotOccupied(ec, er))
                 {
                     Vector2 endSnapped = GridIndexToWorld(ec, er);
-                    if (Vector2.Distance(endSnapped, simplified[0]) < 0.20f)
+                    if (Vector2.Distance(endSnapped, _activeDrawPoints[0]) < 0.20f)
                     {
                         ShowNotification(new GUIContent("Freehand stroke must end on a different grid dot."));
                         return;
                     }
-                    simplified[simplified.Count - 1] = endSnapped;
+                    snapEnd = endSnapped;
                 }
                 else
                 {
@@ -2695,8 +2770,15 @@ namespace UntangleCat.Editor
                 }
             }
 
+            List<Vector2> smoothed = FreehandCurveUtility.SmoothFreehandStroke(
+                _activeDrawPoints,
+                _freehandSmoothness,
+                _freehandSharpCorners,
+                snapEnd: snapEnd);
+            if (smoothed.Count < 2) return;
+
             CommitUndoSnapshot(_pendingDragUndo);
-            AddNewPolyStrand(simplified);
+            AddNewPolyStrand(smoothed);
         }
 
         private void InsertPathVertex(int strandIdx, int insertAt, Vector2 pt)
@@ -2734,11 +2816,10 @@ namespace UntangleCat.Editor
             YarnStrandData s = _level.strands[strandIdx];
             if (!s.HasPath || s.path.Length <= 2) return;
 
-            var src = new List<Vector2>(s.path);
-            List<Vector2> simplified = SimplifyPolyline(src, tolerance);
+            List<Vector2> simplified = FreehandCurveUtility.SimplifyPolylineRdp(s.path, tolerance);
             if (simplified.Count >= s.path.Length)
             {
-                simplified = SimplifyPolyline(src, tolerance * 1.8f);
+                simplified = FreehandCurveUtility.SimplifyPolylineRdp(s.path, tolerance * 1.8f);
             }
             if (simplified.Count < 2) return;
 
@@ -2749,25 +2830,31 @@ namespace UntangleCat.Editor
             MarkModified(recomputeOnly: false);
         }
 
+        private void SimplifyToEditableHandles(int strandIdx, int maxHandles)
+        {
+            YarnStrandData s = _level.strands[strandIdx];
+            if (!s.HasPath || s.path.Length <= 2) return;
+
+            List<Vector2> reduced = FreehandCurveUtility.SimplifyToTargetCount(s.path, maxHandles);
+            if (reduced.Count < 2) return;
+
+            PushUndoState();
+            s.path = reduced.ToArray();
+            s.controlPos = s.path[s.path.Length / 2];
+            _level.strands[strandIdx] = s;
+            MarkModified(recomputeOnly: false);
+        }
+
         private void SmoothStrandPath(int strandIdx)
         {
             YarnStrandData s = _level.strands[strandIdx];
             if (!s.HasPath || s.path.Length < 3) return;
 
-            var src = s.path;
-            var smoothed = new List<Vector2>(src.Length * 2);
-            smoothed.Add(src[0]);
-            for (int i = 0; i < src.Length - 1; i++)
-            {
-                Vector2 a = src[i];
-                Vector2 b = src[i + 1];
-                if (i > 0) smoothed.Add(Vector2.Lerp(a, b, 0.25f));
-                if (i < src.Length - 2) smoothed.Add(Vector2.Lerp(a, b, 0.75f));
-            }
-            smoothed.Add(src[src.Length - 1]);
+            Vector2[] smoothed = FreehandCurveUtility.SmoothExistingPath(s.path, strength01: 0.70f);
+            if (smoothed == null || smoothed.Length < 2) return;
 
             PushUndoState();
-            s.path = smoothed.ToArray();
+            s.path = smoothed;
             s.controlPos = s.path[s.path.Length / 2];
             _level.strands[strandIdx] = s;
             MarkModified(recomputeOnly: false);
@@ -2806,64 +2893,6 @@ namespace UntangleCat.Editor
             s.path = null;
             _level.strands[strandIdx] = s;
             MarkModified(recomputeOnly: false);
-        }
-
-        private static List<Vector2> SimplifyPolyline(List<Vector2> pts, float epsilon)
-        {
-            int n = pts.Count;
-            if (n <= 2) return new List<Vector2>(pts);
-
-            bool[] keep = new bool[n];
-            keep[0] = true;
-            keep[n - 1] = true;
-            SimplifyRdpRecursive(pts, 0, n - 1, epsilon * epsilon, keep);
-
-            var result = new List<Vector2>(n);
-            for (int i = 0; i < n; i++)
-            {
-                if (keep[i]) result.Add(pts[i]);
-            }
-            return result;
-        }
-
-        private static void SimplifyRdpRecursive(List<Vector2> pts, int first, int last, float epsSq, bool[] keep)
-        {
-            if (last - first <= 1) return;
-
-            Vector2 a = pts[first];
-            Vector2 b = pts[last];
-            Vector2 ab = b - a;
-            float abLenSq = ab.sqrMagnitude;
-
-            float maxDistSq = -1f;
-            int splitIdx = -1;
-            for (int i = first + 1; i < last; i++)
-            {
-                Vector2 p = pts[i];
-                float dSq;
-                if (abLenSq <= 1e-8f)
-                {
-                    dSq = (p - a).sqrMagnitude;
-                }
-                else
-                {
-                    float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / abLenSq);
-                    Vector2 proj = a + ab * t;
-                    dSq = (p - proj).sqrMagnitude;
-                }
-                if (dSq > maxDistSq)
-                {
-                    maxDistSq = dSq;
-                    splitIdx = i;
-                }
-            }
-
-            if (splitIdx > first && maxDistSq > epsSq)
-            {
-                keep[splitIdx] = true;
-                SimplifyRdpRecursive(pts, first, splitIdx, epsSq, keep);
-                SimplifyRdpRecursive(pts, splitIdx, last, epsSq, keep);
-            }
         }
 
         private void DrawModifierSection(ref YarnStrandData sel, int selIdx)
@@ -3150,7 +3179,7 @@ namespace UntangleCat.Editor
 
             foreach (YarnStrandData s in _level.strands)
             {
-                if (BlockingSolver.IsStrandBlocked(s.id, _level.strands, _emptyCleared, null, _level.blockRadius))
+                if (BlockingSolver.IsStrandBlocked(s.id, _level.strands, _emptyCleared, null, _level.blockRadius, _level.layerBlocking))
                 {
                     _blockedAtStart.Add(s.id);
                 }
@@ -3166,7 +3195,7 @@ namespace UntangleCat.Editor
             _crossingStrandsCache.Clear();
             if (_level != null && _selectedStrandId >= 0)
             {
-                BlockingSolver.IsStrandBlocked(_selectedStrandId, _level.strands, _emptyCleared, _selectedBlockersCache, _level.blockRadius);
+                BlockingSolver.IsStrandBlocked(_selectedStrandId, _level.strands, _emptyCleared, _selectedBlockersCache, _level.blockRadius, _level.layerBlocking);
                 if (TryFindStrand(_selectedStrandId, out YarnStrandData sel))
                 {
                     RefreshCrossingListFor(sel, _crossingStrandsCache);
@@ -3474,7 +3503,8 @@ namespace UntangleCat.Editor
                 gridRy = src.gridRy,
                 blockRadius = src.blockRadius,
                 nodeScale = src.nodeScale,
-                freePlacement = src.freePlacement
+                freePlacement = src.freePlacement,
+                layerBlocking = src.layerBlocking
             };
             if (src.strands != null)
             {
@@ -3500,7 +3530,8 @@ namespace UntangleCat.Editor
                 gridRows = _gridRows,
                 blockRadius = _level.blockRadius,
                 nodeScale = _level.nodeScale,
-                freePlacement = _level.freePlacement
+                freePlacement = _level.freePlacement,
+                layerBlocking = _level.layerBlocking
             };
             for (int i = 0; i < _level.strands.Count; i++)
             {
@@ -3537,6 +3568,7 @@ namespace UntangleCat.Editor
             _level.blockRadius = snap.blockRadius;
             _level.nodeScale = snap.nodeScale;
             _level.freePlacement = snap.freePlacement;
+            _level.layerBlocking = snap.layerBlocking;
             _level.strands.Clear();
             for (int i = 0; i < snap.strands.Count; i++)
             {
@@ -3969,46 +4001,12 @@ namespace UntangleCat.Editor
                 YarnStrandData other = _level.strands[i];
                 if (other.id == target.id) continue;
                 BezierUtility.SampleCurve(other, 24, _crossPolyB);
-                if (PolylinesIntersect(_crossPolyA, _crossPolyB))
+                if (BezierUtility.PolylinesOverlap(_crossPolyA, _crossPolyB, 0f))
                 {
                     outIds.Add(other.id);
                 }
             }
         }
-
-        private static bool PolylinesIntersect(List<Vector2> a, List<Vector2> b)
-        {
-            for (int i = 0; i < a.Count - 1; i++)
-            {
-                Vector2 p1 = a[i];
-                Vector2 p2 = a[i + 1];
-                for (int j = 0; j < b.Count - 1; j++)
-                {
-                    if (SegmentsIntersect(p1, p2, b[j], b[j + 1])) return true;
-                }
-            }
-            return false;
-        }
-
-        private static bool SegmentsIntersect(Vector2 p1, Vector2 p2, Vector2 q1, Vector2 q2)
-        {
-            if (Mathf.Max(p1.x, p2.x) < Mathf.Min(q1.x, q2.x) ||
-                Mathf.Max(q1.x, q2.x) < Mathf.Min(p1.x, p2.x) ||
-                Mathf.Max(p1.y, p2.y) < Mathf.Min(q1.y, q2.y) ||
-                Mathf.Max(q1.y, q2.y) < Mathf.Min(p1.y, p2.y))
-            {
-                return false;
-            }
-
-            float d1 = Cross2D(p2 - p1, q1 - p1);
-            float d2 = Cross2D(p2 - p1, q2 - p1);
-            float d3 = Cross2D(q2 - q1, p1 - q1);
-            float d4 = Cross2D(q2 - q1, p2 - q1);
-            return ((d1 > 0f && d2 < 0f) || (d1 < 0f && d2 > 0f)) &&
-                   ((d3 > 0f && d4 < 0f) || (d3 < 0f && d4 > 0f));
-        }
-
-        private static float Cross2D(Vector2 a, Vector2 b) => a.x * b.y - a.y * b.x;
 
         private string FormatBlockerList(List<int> blockerIds)
         {

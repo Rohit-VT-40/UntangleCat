@@ -74,8 +74,8 @@ Shader "UntangleCat/TwistedYarn"
                 float twistCoord = u * 3.14159265 + (v - 0.5) * 2.45;
                 float plyWave = abs(sin(twistCoord));
 
-                // Subtle scalloped rope silhouette matching the twist plies
-                float scallopedLimit = 0.94 - 0.075 * (1.0 - abs(sin(u * 3.14159265)));
+                // Subtle scalloped rope silhouette with white over/under separation halo
+                float scallopedLimit = 0.97 - 0.065 * (1.0 - abs(sin(u * 3.14159265)));
                 float aa = max(fwidth(distFromCenter), 0.015);
                 float outerAlpha = 1.0 - smoothstep(scallopedLimit - aa, scallopedLimit + aa, distFromCenter);
 
@@ -84,9 +84,11 @@ Shader "UntangleCat/TwistedYarn"
                     discard;
                 }
 
-                // Crisp colored outline along the scalloped contour
-                float innerLimit = scallopedLimit - 0.135;
+                // Crisp colored outline inside subtle white halo
+                float haloInner = scallopedLimit - 0.095;
+                float innerLimit = haloInner - 0.135;
                 float bodyMask = 1.0 - smoothstep(innerLimit - aa, innerLimit + aa, distFromCenter);
+                float haloMask = smoothstep(haloInner - aa, haloInner + aa, distFromCenter);
 
                 // Sculpted 3D pillow shading per twisted ply
                 float plyBump = pow(saturate(plyWave), 0.62);
@@ -110,6 +112,7 @@ Shader "UntangleCat/TwistedYarn"
                 half3 outCol = lerp(_OutlineColor.rgb, half3(1.0, 0.76, 0.18), _HoverGlow * 0.65);
 
                 half3 finalRgb = lerp(outCol, col, bodyMask);
+                finalRgb = lerp(finalRgb, half3(0.99, 0.985, 0.97), haloMask * 0.92);
                 return half4(finalRgb, outerAlpha * _Alpha);
             }
             ENDHLSL

@@ -67,6 +67,7 @@ namespace UntangleCat.Core
         private LevelData _currentLevel;
         private float _currentNodeScale = 1f;
         private float _currentBlockRadius;
+        private bool _currentLayerBlocking;
         private GameSettings _settings;
         private float _lastCamAspect = -1f;
         private bool _lastFitBoardToScreen;
@@ -100,6 +101,7 @@ namespace UntangleCat.Core
         public bool IsBusy => _activeAnimations > 0;
         public bool LastBlockWasLock { get; private set; }
         public bool LastBlockWasIce { get; private set; }
+        public bool LastBlockWasLayer { get; private set; }
         public int LastBlockRemainingIce { get; private set; }
         public int RemainingCount => _currentLevel == null ? 0 : _currentLevel.strands.Count - _clearedIds.Count;
         public IReadOnlyCollection<int> ClearedIds => _clearedIds;
@@ -171,8 +173,10 @@ namespace UntangleCat.Core
             _currentLevel = level;
             _currentNodeScale = level != null && level.nodeScale > 0f ? level.nodeScale : 0f;
             _currentBlockRadius = level != null ? level.blockRadius : 0f;
+            _currentLayerBlocking = level != null && level.layerBlocking;
             LastBlockWasLock = false;
             LastBlockWasIce = false;
+            LastBlockWasLayer = false;
             LastBlockRemainingIce = 0;
             _clearedIds.Clear();
             _mergedIds.Clear();
@@ -232,7 +236,7 @@ namespace UntangleCat.Core
         public int GetHintStrandId()
         {
             if (_currentLevel == null) return -1;
-            return BlockingSolver.FindHintStrandId(_currentLevel.strands, _clearedIds, _currentBlockRadius);
+            return BlockingSolver.FindHintStrandId(_currentLevel.strands, _clearedIds, _currentBlockRadius, _currentLayerBlocking);
         }
 
         public void ShowHint(int strandId)
@@ -626,12 +630,14 @@ namespace UntangleCat.Core
                 _currentLevel.strands,
                 _clearedIds,
                 _currentBlockRadius,
-                _mergedIds);
+                _mergedIds,
+                _currentLayerBlocking);
 
             if (hit.IsBlocked)
             {
                 LastBlockWasLock = hit.IsLockedByDependency;
                 LastBlockWasIce = hit.IsFrozenByIce;
+                LastBlockWasLayer = hit.IsBlockedByLayer;
                 LastBlockRemainingIce = hit.RemainingIceCount;
                 StartCoroutine(AnimateBlockedBonkRoutine(inst, hit));
             }
@@ -639,6 +645,7 @@ namespace UntangleCat.Core
             {
                 LastBlockWasLock = false;
                 LastBlockWasIce = false;
+                LastBlockWasLayer = false;
                 LastBlockRemainingIce = 0;
                 StartCoroutine(AnimateClearRoutine(inst));
             }

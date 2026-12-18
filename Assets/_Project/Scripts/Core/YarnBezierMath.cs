@@ -191,6 +191,47 @@ namespace UntangleCat.Core
             return false;
         }
 
+        public static bool TryFindSegmentCrossing(Vector2 a1, Vector2 a2, Vector2 b1, Vector2 b2, out Vector2 intersection)
+        {
+            if (!SegmentsIntersect(a1, a2, b1, b2))
+            {
+                intersection = default;
+                return false;
+            }
+
+            Vector2 r = a2 - a1;
+            Vector2 s = b2 - b1;
+            float denom = Cross(r, s);
+            if (Mathf.Abs(denom) > 1e-6f)
+            {
+                float t = Mathf.Clamp01(Cross(b1 - a1, s) / denom);
+                intersection = a1 + r * t;
+            }
+            else
+            {
+                intersection = (a1 + a2 + b1 + b2) * 0.25f;
+            }
+            return true;
+        }
+
+        public static bool TryFindFirstPolylineCrossing(IReadOnlyList<Vector2> polyA, IReadOnlyList<Vector2> polyB, out Vector2 intersection)
+        {
+            for (int i = 0; i < polyA.Count - 1; i++)
+            {
+                Vector2 a1 = polyA[i];
+                Vector2 a2 = polyA[i + 1];
+                for (int j = 0; j < polyB.Count - 1; j++)
+                {
+                    if (TryFindSegmentCrossing(a1, a2, polyB[j], polyB[j + 1], out intersection))
+                    {
+                        return true;
+                    }
+                }
+            }
+            intersection = default;
+            return false;
+        }
+
         public static bool PolylinesOverlap(IReadOnlyList<Vector2> polyA, IReadOnlyList<Vector2> polyB, float overlapThreshold)
         {
             float threshSq = overlapThreshold * overlapThreshold;

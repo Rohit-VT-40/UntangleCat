@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7fb1df1a643a455b8a6d0a1cf0828af8, type: 3}
+  m_Name: SirTestLevels_v4
+  m_EditorClassIdentifier: Assembly-CSharp::UntangleCat.Data.LevelDatabase
+  databaseName: Sir Test Levels v4
+  description: 20 portrait levels from cattangle_levels_v4.json (Dual Layer Blocking, Lock/Key, Ice).
+  _levels:
+  - {fileID: 4900000, guid: 02bd66d291f04f818432edddddaedc4e, type: 3}
+  - {fileID: 4900000, guid: 77425d41cac04ad1aa36e690bed16211, type: 3}
+  - {fileID: 4900000, guid: 6bbfe8040e2543a794282a80faebe50d, type: 3}
+  - {fileID: 4900000, guid: e8b100a2bfb54c358cb7cb5c988fb75a, type: 3}
+  - {fileID: 4900000, guid: 780b2671e5f14b31b5303d6e38b83a98, type: 3}
+  - {fileID: 4900000, guid: 7992edf36fe54b3788f7e92892bb4ae0, type: 3}
+  - {fileID: 4900000, guid: b58771f013dd4b95848e8cb116207406, type: 3}
+  - {fileID: 4900000, guid: c4665f9800634ad1ba7e731f74dc504b, type: 3}
+  - {fileID: 4900000, guid: 72d849b05d96468dae4f6cd3ca2d4407, type: 3}
+  - {fileID: 4900000, guid: 5405b58cc292469997d113d6ee30a4f8, type: 3}
+  - {fileID: 4900000, guid: e4bd7bc98f8c414a8c6c6f1e28ea0e18, type: 3}
+  - {fileID: 4900000, guid: 8747d6316cd94dec8fde6b491b7763d3, type: 3}
+  - {fileID: 4900000, guid: 5a91f654adff4fb3bb80f8921e409897, type: 3}
+  - {fileID: 4900000, guid: 53b9ec06e68f4b6599825f7f34e57320, type: 3}
+  - {fileID: 4900000, guid: 236426a0f59f4226adf95d25678b6e6d, type: 3}
+  - {fileID: 4900000, guid: d22e270c71af4f199b9ebdbacc18e469, type: 3}
+  - {fileID: 4900000, guid: 53f36c8b03f24edbb897cab006d737d1, type: 3}
+  - {fileID: 4900000, guid: 1df0444029854b3cae4d9a73bc50eb3d, type: 3}
+  - {fileID: 4900000, guid: b774b8c69c774d93870e5cfac3126a79, type: 3}
+  - {fileID: 4900000, guid: df4b7b3f88ef49609199a0f16bc05973, type: 3}

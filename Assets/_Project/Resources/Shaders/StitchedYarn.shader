@@ -69,17 +69,19 @@ Shader "UntangleCat/StitchedYarn"
                 float distFromCenter = abs(v - 0.5) * 2.0;
                 float aaV = max(fwidth(distFromCenter), 0.015);
 
-                // Clean straight tube silhouette
-                float outerLimit = 0.94;
+                // Clean straight tube silhouette with subtle white over/under halo
+                float outerLimit = 0.97;
                 float outerAlpha = 1.0 - smoothstep(outerLimit - aaV, outerLimit + aaV, distFromCenter);
                 if (outerAlpha <= 0.001)
                 {
                     discard;
                 }
 
-                // Crisp darker colored outline
-                float innerLimit = 0.72;
+                // Crisp darker colored outline inside subtle white halo
+                float haloInner = 0.85;
+                float innerLimit = 0.67;
                 float bodyMask = 1.0 - smoothstep(innerLimit - aaV, innerLimit + aaV, distFromCenter);
+                float haloMask = smoothstep(haloInner - aaV, haloInner + aaV, distFromCenter);
 
                 // Subtle soft upper-edge highlight inside body
                 float topLift = exp(-pow((v - 0.68) * 4.5, 2.0)) * 0.08;
@@ -100,6 +102,7 @@ Shader "UntangleCat/StitchedYarn"
                 half3 outCol = lerp(_OutlineColor.rgb, half3(1.0, 0.72, 0.14), _HoverGlow * 0.65);
 
                 half3 finalRgb = lerp(outCol, bodyCol, bodyMask);
+                finalRgb = lerp(finalRgb, half3(0.99, 0.985, 0.97), haloMask * 0.92);
                 return half4(finalRgb, outerAlpha * _Alpha);
             }
             ENDHLSL

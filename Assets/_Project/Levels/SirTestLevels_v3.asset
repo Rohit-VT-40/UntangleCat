@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7fb1df1a643a455b8a6d0a1cf0828af8, type: 3}
+  m_Name: SirTestLevels_v3
+  m_EditorClassIdentifier: Assembly-CSharp::UntangleCat.Data.LevelDatabase
+  databaseName: Sir Test Levels v3
+  description: 20 imported portrait levels from cattangle_levels_v3.json (clean geometry, catHeadScale 1.0, Lock/Key & Ice).
+  _levels:
+  - {fileID: 4900000, guid: 5c6291377d634801b45811796284f06d, type: 3}
+  - {fileID: 4900000, guid: 2c7eb07a32d8409483bb9f4f1e16b486, type: 3}
+  - {fileID: 4900000, guid: 43fe62a220544750a987a9a995bb56d3, type: 3}
+  - {fileID: 4900000, guid: b14adb8fdaf042eab0ca3b446956e91e, type: 3}
+  - {fileID: 4900000, guid: 4b7c71844b414cdda8529d3699fbc8c7, type: 3}
+  - {fileID: 4900000, guid: 8247c4a329d1444da60bea357be9c0c4, type: 3}
+  - {fileID: 4900000, guid: 1ebdde631554448a99a88219864ef3a0, type: 3}
+  - {fileID: 4900000, guid: 2bce4bcdd58949cb8f65d84157e6a795, type: 3}
+  - {fileID: 4900000, guid: 4053b7ea912b40e389fafbea46bd1956, type: 3}
+  - {fileID: 4900000, guid: 2607ecd7482d49879e62e6eedbecfd04, type: 3}
+  - {fileID: 4900000, guid: 9e9191871f4945b6bf8961993f1ea8a8, type: 3}
+  - {fileID: 4900000, guid: 4233b7f5e14d4393bc0951203715c5e6, type: 3}
+  - {fileID: 4900000, guid: acb846ff03e5467fbba37be67854fe14, type: 3}
+  - {fileID: 4900000, guid: 3bdd72fa178e4f6c849006dcbfbe23e3, type: 3}
+  - {fileID: 4900000, guid: fd05352d56cc4f7bb432b5cacfecaa13, type: 3}
+  - {fileID: 4900000, guid: b9e9d3a96ee84ca5b1785b66f1ac6abe, type: 3}
+  - {fileID: 4900000, guid: e77bfa04ad3c4a048539f882df1712b1, type: 3}
+  - {fileID: 4900000, guid: c798e080e11d46189b14e0e18a4afeee, type: 3}
+  - {fileID: 4900000, guid: 1624c10069c44b7e833d08c6037a2ea2, type: 3}
+  - {fileID: 4900000, guid: 21d4ac29476d49a783b5b80a9b75f266, type: 3}

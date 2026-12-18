@@ -19,6 +19,7 @@ namespace UntangleCat.Data
         public float blockRadius;
         public float nodeScale;
         public bool freePlacement;
+        public bool layerBlocking;
         public List<YarnStrandData> strands = new List<YarnStrandData>();
 
         public LevelData(int stageNumber, string stageName, int maxLives = 3)
