@@ -35,6 +35,8 @@ namespace UntangleCat.UI
         public event Action OnRetryClicked;
         public event Action OnNextStageClicked;
         public event Action OnHomePlayClicked;
+        public event Action<int> OnStageJumpSelected;
+        public event Action<bool> OnLevelSelectVisibilityChanged;
 
         [Header("Scene Pages & Header")]
         [SerializeField] private GameObject _sceneHomePage;
@@ -76,6 +78,30 @@ namespace UntangleCat.UI
         private bool _homeTransitioning;
         private Coroutine _homeExitCoroutine;
 
+        private struct LevelSelectCell
+        {
+            public int Stage;
+            public GameObject Root;
+            public Button Button;
+            public Image Background;
+            public TMP_Text NumberLabel;
+            public TMP_Text SubLabel;
+        }
+
+        private int _currentStageNumber = 1;
+        private Canvas _levelSelectCanvas;
+        private RectTransform _levelSelectCardRoot;
+        private RectTransform _levelSelectContent;
+        private TMP_Text _levelSelectTitleTmp;
+        private TMP_Text _levelSelectSubtitleTmp;
+        private ScrollRect _levelSelectScrollRect;
+        private Sprite _roundedPanelSprite;
+        private Texture2D _roundedPanelTexture;
+        private Coroutine _levelSelectPopCoroutine;
+        private readonly List<LevelSelectCell> _levelSelectCells = new List<LevelSelectCell>(32);
+
+        public bool IsLevelSelectOpen => _levelSelectCanvas != null && _levelSelectCanvas.gameObject.activeSelf;
+
         public int SceneHeartCount => _sceneHeartIcons.Count;
 
         public void Initialize(Camera mainCam, GameSettings settings = null)
@@ -98,6 +124,40 @@ namespace UntangleCat.UI
             BindClick(_retryBtn, HandleRetryClicked);
             BindClick(_winReplayBtn, HandleRetryClicked);
             BindClick(_winNextBtn, HandleNextStageClicked);
+            BindLevelHeaderTrigger();
+        }
+
+        private void BindLevelHeaderTrigger()
+        {
+            if (_sceneLevelTmpText == null) return;
+
+            // Attach click trigger onto the pill Image parent if available so the entire pill is tappable
+            Transform parent = _sceneLevelTmpText.transform.parent;
+            Image pillImg = parent != null ? parent.GetComponent<Image>() : null;
+            GameObject targetGo = pillImg != null ? pillImg.gameObject : _sceneLevelTmpText.gameObject;
+
+            if (pillImg != null)
+            {
+                pillImg.raycastTarget = true;
+                _sceneLevelTmpText.raycastTarget = false;
+            }
+            else
+            {
+                _sceneLevelTmpText.raycastTarget = true;
+            }
+
+            Button btn = targetGo.GetComponent<Button>();
+            if (btn == null) btn = targetGo.AddComponent<Button>();
+            btn.transition = Selectable.Transition.ColorTint;
+            btn.targetGraphic = pillImg != null ? (Graphic)pillImg : _sceneLevelTmpText;
+
+            if (targetGo.GetComponent<TactileButtonPress>() == null)
+            {
+                targetGo.AddComponent<TactileButtonPress>();
+            }
+
+            btn.onClick.RemoveListener(HandleLevelHeaderClicked);
+            btn.onClick.AddListener(HandleLevelHeaderClicked);
         }
 
         private static void BindClick(Button btn, UnityEngine.Events.UnityAction action)
@@ -118,12 +178,45 @@ namespace UntangleCat.UI
         private void HandleNextClicked() => OnNextClicked?.Invoke();
         private void HandleRetryClicked() => OnRetryClicked?.Invoke();
         private void HandleNextStageClicked() => OnNextStageClicked?.Invoke();
+        private void HandleLevelHeaderClicked() => ShowLevelSelect(!IsLevelSelectOpen);
 
         public void UpdateStageHeader(int stageNumber, string stageName)
         {
+            _currentStageNumber = Mathf.Max(1, stageNumber);
             if (_sceneLevelTmpText != null)
             {
                 _sceneLevelTmpText.text = $"Level {stageNumber:00}";
+            }
+        }
+
+        public void ShowLevelSelect(bool visible)
+        {
+            if (_levelSelectPopCoroutine != null)
+            {
+                StopCoroutine(_levelSelectPopCoroutine);
+                _levelSelectPopCoroutine = null;
+            }
+            if (!visible)
+            {
+                if (_levelSelectCanvas != null && _levelSelectCanvas.gameObject.activeSelf)
+                {
+                    _levelSelectCanvas.gameObject.SetActive(false);
+                    OnLevelSelectVisibilityChanged?.Invoke(false);
+                }
+                return;
+            }
+
+            EnsureLevelSelectCanvas();
+            PopulateLevelSelectGrid();
+            bool wasOpen = _levelSelectCanvas.gameObject.activeSelf;
+            _levelSelectCanvas.gameObject.SetActive(true);
+            if (_levelSelectCardRoot != null)
+            {
+                _levelSelectPopCoroutine = StartCoroutine(ModalPopRoutine(_levelSelectCardRoot));
+            }
+            if (!wasOpen)
+            {
+                OnLevelSelectVisibilityChanged?.Invoke(true);
             }
         }
 
@@ -226,6 +319,7 @@ namespace UntangleCat.UI
 
         public void ShowHomePage(bool visible, int levelNumber)
         {
+            if (visible) ShowLevelSelect(false);
             if (_homeExitCoroutine != null)
             {
                 StopCoroutine(_homeExitCoroutine);
@@ -446,6 +540,335 @@ namespace UntangleCat.UI
             }
 
             _starRevealCoroutine = null;
+        }
+
+        private void EnsureLevelSelectCanvas()
+        {
+            if (_levelSelectCanvas != null) return;
+
+            Canvas rootCanvas = _sceneMainPage != null ? _sceneMainPage.GetComponentInParent<Canvas>(true) : GetComponentInParent<Canvas>(true);
+            if (rootCanvas != null && !rootCanvas.isRootCanvas) rootCanvas = rootCanvas.rootCanvas;
+
+            var canvasGo = new GameObject("LevelSelectCanvas", typeof(RectTransform), typeof(Canvas), typeof(GraphicRaycaster));
+            if (rootCanvas != null)
+            {
+                canvasGo.transform.SetParent(rootCanvas.transform, false);
+                var rt = (RectTransform)canvasGo.transform;
+                rt.anchorMin = Vector2.zero;
+                rt.anchorMax = Vector2.one;
+                rt.offsetMin = Vector2.zero;
+                rt.offsetMax = Vector2.zero;
+            }
+            else
+            {
+                canvasGo.transform.SetParent(transform, false);
+                var scaler = canvasGo.AddComponent<CanvasScaler>();
+                scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+                scaler.referenceResolution = new Vector2(1080f, 1920f);
+                scaler.matchWidthOrHeight = 0.5f;
+            }
+
+            _levelSelectCanvas = canvasGo.GetComponent<Canvas>();
+            if (rootCanvas != null)
+            {
+                _levelSelectCanvas.overrideSorting = true;
+                _levelSelectCanvas.sortingOrder = rootCanvas.sortingOrder + 150;
+            }
+            else
+            {
+                _levelSelectCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                _levelSelectCanvas.sortingOrder = 150;
+            }
+
+            if (_roundedPanelSprite == null)
+            {
+                _roundedPanelSprite = CreateRoundedPanelSprite(40, 12, out _roundedPanelTexture);
+            }
+
+            // Dimmed backdrop (click outside card to close)
+            var backdropGo = CreateUIChild("Backdrop", canvasGo.transform);
+            StretchFull((RectTransform)backdropGo.transform);
+            var backdropImg = backdropGo.AddComponent<Image>();
+            backdropImg.color = new Color(0.10f, 0.06f, 0.03f, 0.72f);
+            backdropImg.raycastTarget = true;
+            var backdropBtn = backdropGo.AddComponent<Button>();
+            backdropBtn.transition = Selectable.Transition.None;
+            backdropBtn.onClick.AddListener(() => ShowLevelSelect(false));
+
+            // Cozy Card Container
+            var cardGo = CreateUIChild("Card", canvasGo.transform);
+            _levelSelectCardRoot = (RectTransform)cardGo.transform;
+            _levelSelectCardRoot.anchorMin = new Vector2(0.5f, 0.5f);
+            _levelSelectCardRoot.anchorMax = new Vector2(0.5f, 0.5f);
+            _levelSelectCardRoot.sizeDelta = new Vector2(900f, 1260f);
+            var cardImg = cardGo.AddComponent<Image>();
+            cardImg.sprite = _roundedPanelSprite;
+            cardImg.type = Image.Type.Sliced;
+            cardImg.color = new Color(0.99f, 0.96f, 0.90f, 1f);
+            cardImg.raycastTarget = true;
+
+            // Header bar
+            var headerGo = CreateUIChild("Header", _levelSelectCardRoot);
+            var headerRt = (RectTransform)headerGo.transform;
+            headerRt.anchorMin = new Vector2(0f, 1f);
+            headerRt.anchorMax = new Vector2(1f, 1f);
+            headerRt.pivot = new Vector2(0.5f, 1f);
+            headerRt.anchoredPosition = Vector2.zero;
+            headerRt.sizeDelta = new Vector2(0f, 148f);
+
+            var titleGo = CreateUIChild("Title", headerRt);
+            var titleRt = (RectTransform)titleGo.transform;
+            titleRt.anchorMin = new Vector2(0f, 0.42f);
+            titleRt.anchorMax = new Vector2(1f, 1f);
+            titleRt.offsetMin = new Vector2(36f, 0f);
+            titleRt.offsetMax = new Vector2(-120f, -14f);
+            _levelSelectTitleTmp = CreateTmpLabel(titleGo, "ALL LEVELS", 42f, FontStyles.Bold, new Color(0.24f, 0.14f, 0.08f, 1f), TextAlignmentOptions.Left);
+
+            var subGo = CreateUIChild("Subtitle", headerRt);
+            var subRt = (RectTransform)subGo.transform;
+            subRt.anchorMin = new Vector2(0f, 0f);
+            subRt.anchorMax = new Vector2(1f, 0.48f);
+            subRt.offsetMin = new Vector2(36f, 10f);
+            subRt.offsetMax = new Vector2(-120f, 0f);
+            _levelSelectSubtitleTmp = CreateTmpLabel(subGo, "Tap any level to play", 24f, FontStyles.Normal, new Color(0.52f, 0.37f, 0.25f, 1f), TextAlignmentOptions.Left);
+
+            // Close button top-right
+            var closeGo = CreateUIChild("CloseBtn", headerRt);
+            var closeRt = (RectTransform)closeGo.transform;
+            closeRt.anchorMin = new Vector2(1f, 0.5f);
+            closeRt.anchorMax = new Vector2(1f, 0.5f);
+            closeRt.pivot = new Vector2(1f, 0.5f);
+            closeRt.anchoredPosition = new Vector2(-28f, 0f);
+            closeRt.sizeDelta = new Vector2(82f, 82f);
+            var closeImg = closeGo.AddComponent<Image>();
+            closeImg.sprite = _roundedPanelSprite;
+            closeImg.type = Image.Type.Sliced;
+            closeImg.color = new Color(0.92f, 0.35f, 0.35f, 1f);
+            var closeBtn = closeGo.AddComponent<Button>();
+            closeBtn.targetGraphic = closeImg;
+            closeGo.AddComponent<TactileButtonPress>();
+            closeBtn.onClick.AddListener(() => ShowLevelSelect(false));
+            var closeTxtGo = CreateUIChild("X", closeRt);
+            StretchFull((RectTransform)closeTxtGo.transform);
+            CreateTmpLabel(closeTxtGo, "X", 38f, FontStyles.Bold, Color.white, TextAlignmentOptions.Center);
+
+            // Divider line
+            var divGo = CreateUIChild("Divider", _levelSelectCardRoot);
+            var divRt = (RectTransform)divGo.transform;
+            divRt.anchorMin = new Vector2(0f, 1f);
+            divRt.anchorMax = new Vector2(1f, 1f);
+            divRt.pivot = new Vector2(0.5f, 1f);
+            divRt.anchoredPosition = new Vector2(0f, -148f);
+            divRt.sizeDelta = new Vector2(-48f, 3f);
+            var divImg = divGo.AddComponent<Image>();
+            divImg.color = new Color(0.88f, 0.80f, 0.69f, 1f);
+            divImg.raycastTarget = false;
+
+            // ScrollRect container
+            var scrollGo = CreateUIChild("Scroll", _levelSelectCardRoot);
+            var scrollRt = (RectTransform)scrollGo.transform;
+            scrollRt.anchorMin = Vector2.zero;
+            scrollRt.anchorMax = Vector2.one;
+            scrollRt.offsetMin = new Vector2(20f, 24f);
+            scrollRt.offsetMax = new Vector2(-20f, -162f);
+            _levelSelectScrollRect = scrollGo.AddComponent<ScrollRect>();
+            _levelSelectScrollRect.horizontal = false;
+            _levelSelectScrollRect.vertical = true;
+            _levelSelectScrollRect.movementType = ScrollRect.MovementType.Elastic;
+            _levelSelectScrollRect.scrollSensitivity = 36f;
+
+            var viewportGo = CreateUIChild("Viewport", scrollRt);
+            var viewportRt = (RectTransform)viewportGo.transform;
+            StretchFull(viewportRt);
+            viewportGo.AddComponent<RectMask2D>();
+            var vpImg = viewportGo.AddComponent<Image>();
+            vpImg.color = new Color(1f, 1f, 1f, 0.005f);
+            vpImg.raycastTarget = true;
+            _levelSelectScrollRect.viewport = viewportRt;
+
+            var contentGo = CreateUIChild("Content", viewportRt);
+            _levelSelectContent = (RectTransform)contentGo.transform;
+            _levelSelectContent.anchorMin = new Vector2(0f, 1f);
+            _levelSelectContent.anchorMax = new Vector2(1f, 1f);
+            _levelSelectContent.pivot = new Vector2(0.5f, 1f);
+            _levelSelectContent.anchoredPosition = Vector2.zero;
+            _levelSelectContent.sizeDelta = new Vector2(0f, 0f);
+
+            var grid = contentGo.AddComponent<GridLayoutGroup>();
+            grid.cellSize = new Vector2(182f, 134f);
+            grid.spacing = new Vector2(20f, 20f);
+            grid.padding = new RectOffset(28, 28, 18, 26);
+            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            grid.constraintCount = 4;
+            grid.childAlignment = TextAnchor.UpperCenter;
+
+            var fitter = contentGo.AddComponent<ContentSizeFitter>();
+            fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            _levelSelectScrollRect.content = _levelSelectContent;
+            canvasGo.SetActive(false);
+        }
+
+        private void PopulateLevelSelectGrid()
+        {
+            int total = Mathf.Max(1, LevelCatalog.TotalStages);
+            string dbName = LevelCatalog.ActiveDatabase != null ? LevelCatalog.ActiveDatabase.DisplayName : "Levels";
+            if (_levelSelectTitleTmp != null)
+            {
+                _levelSelectTitleTmp.text = $"LEVELS (1 - {total})";
+            }
+            if (_levelSelectSubtitleTmp != null)
+            {
+                _levelSelectSubtitleTmp.text = $"{dbName}  •  Current: #{_currentStageNumber}";
+            }
+
+            while (_levelSelectCells.Count < total)
+            {
+                int stageIdx = _levelSelectCells.Count + 1;
+                _levelSelectCells.Add(CreateLevelSelectCell(stageIdx));
+            }
+
+            Color activeBg = new Color(0.96f, 0.62f, 0.08f, 1f);
+            Color normalBg = new Color(0.93f, 0.87f, 0.77f, 1f);
+            Color activeTxt = Color.white;
+            Color normalTxt = new Color(0.24f, 0.14f, 0.08f, 1f);
+
+            for (int i = 0; i < _levelSelectCells.Count; i++)
+            {
+                LevelSelectCell cell = _levelSelectCells[i];
+                bool inRange = i < total;
+                cell.Root.SetActive(inRange);
+                if (!inRange) continue;
+
+                bool isCurrent = cell.Stage == _currentStageNumber;
+                cell.Background.color = isCurrent ? activeBg : normalBg;
+                cell.NumberLabel.color = isCurrent ? activeTxt : normalTxt;
+                cell.SubLabel.text = isCurrent ? "CURRENT" : "PLAY";
+                cell.SubLabel.color = isCurrent ? new Color(1f, 0.96f, 0.84f, 0.95f) : new Color(0.52f, 0.37f, 0.25f, 0.82f);
+            }
+
+            if (_levelSelectScrollRect != null)
+            {
+                LayoutRebuilder.ForceRebuildLayoutImmediate(_levelSelectContent);
+                int rows = Mathf.CeilToInt(total / 4f);
+                if (rows > 1)
+                {
+                    int curRow = (_currentStageNumber - 1) / 4;
+                    float normY = 1f - Mathf.Clamp01((float)curRow / (rows - 1));
+                    _levelSelectScrollRect.verticalNormalizedPosition = normY;
+                }
+                else
+                {
+                    _levelSelectScrollRect.verticalNormalizedPosition = 1f;
+                }
+            }
+        }
+
+        private LevelSelectCell CreateLevelSelectCell(int stageNumber)
+        {
+            var go = CreateUIChild($"LevelBtn_{stageNumber:00}", _levelSelectContent);
+            var bg = go.AddComponent<Image>();
+            bg.sprite = _roundedPanelSprite;
+            bg.type = Image.Type.Sliced;
+
+            var btn = go.AddComponent<Button>();
+            btn.targetGraphic = bg;
+            go.AddComponent<TactileButtonPress>();
+            int capturedStage = stageNumber;
+            btn.onClick.AddListener(() =>
+            {
+                ShowLevelSelect(false);
+                OnStageJumpSelected?.Invoke(capturedStage);
+            });
+
+            var numGo = CreateUIChild("Num", go.transform);
+            var numRt = (RectTransform)numGo.transform;
+            numRt.anchorMin = new Vector2(0f, 0.32f);
+            numRt.anchorMax = new Vector2(1f, 1f);
+            numRt.offsetMin = Vector2.zero;
+            numRt.offsetMax = new Vector2(0f, -6f);
+            TMP_Text numTmp = CreateTmpLabel(numGo, stageNumber.ToString("00"), 44f, FontStyles.Bold, new Color(0.24f, 0.14f, 0.08f, 1f), TextAlignmentOptions.Center);
+
+            var subGo = CreateUIChild("Tag", go.transform);
+            var subRt = (RectTransform)subGo.transform;
+            subRt.anchorMin = new Vector2(0f, 0f);
+            subRt.anchorMax = new Vector2(1f, 0.36f);
+            subRt.offsetMin = new Vector2(0f, 8f);
+            subRt.offsetMax = Vector2.zero;
+            TMP_Text subTmp = CreateTmpLabel(subGo, "PLAY", 18f, FontStyles.Bold, new Color(0.52f, 0.37f, 0.25f, 0.85f), TextAlignmentOptions.Center);
+
+            return new LevelSelectCell
+            {
+                Stage = stageNumber,
+                Root = go,
+                Button = btn,
+                Background = bg,
+                NumberLabel = numTmp,
+                SubLabel = subTmp
+            };
+        }
+
+        private TMP_Text CreateTmpLabel(GameObject go, string text, float fontSize, FontStyles style, Color color, TextAlignmentOptions align)
+        {
+            var tmp = go.AddComponent<TextMeshProUGUI>();
+            if (_sceneLevelTmpText != null && _sceneLevelTmpText.font != null)
+            {
+                tmp.font = _sceneLevelTmpText.font;
+            }
+            tmp.text = text;
+            tmp.fontSize = fontSize;
+            tmp.fontStyle = style;
+            tmp.color = color;
+            tmp.alignment = align;
+            tmp.raycastTarget = false;
+            return tmp;
+        }
+
+        private static GameObject CreateUIChild(string name, Transform parent)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            return go;
+        }
+
+        private static void StretchFull(RectTransform rt)
+        {
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+        }
+
+        private static Sprite CreateRoundedPanelSprite(int size, int radius, out Texture2D tex)
+        {
+            tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            var cols = new Color32[size * size];
+            float r = radius;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = x < r ? (r - x - 0.5f) : (x >= size - r ? (x - (size - r) + 0.5f) : 0f);
+                    float dy = y < r ? (r - y - 0.5f) : (y >= size - r ? (y - (size - r) + 0.5f) : 0f);
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    byte alpha = dist <= r ? (byte)Mathf.Clamp(Mathf.RoundToInt((r - dist + 0.5f) * 255f), 0, 255) : (byte)0;
+                    cols[y * size + x] = new Color32(255, 255, 255, alpha);
+                }
+            }
+            tex.SetPixels32(cols);
+            tex.Apply(false, true);
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(radius, radius, radius, radius));
+        }
+
+        private void OnDestroy()
+        {
+            if (_roundedPanelSprite != null) Destroy(_roundedPanelSprite);
+            if (_roundedPanelTexture != null) Destroy(_roundedPanelTexture);
         }
     }
 }

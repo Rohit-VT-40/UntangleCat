@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: SirProLevels_1_30
   m_EditorClassIdentifier: Assembly-CSharp::UntangleCat.Data.LevelDatabase
   databaseName: Sir Pro Levels 1-30
-  description: 30 levels imported from cat_untangle_pro_levels_1_30.json (exact shapes, Top-Z layer rule, native Key/Lock).
+  description: 30 levels imported from cat_untangle_pro_levels_1_30.json (exact shapes, Layer Crossing OFF, Upper-Z Cat rule, native Key/Lock).
   _levels:
   - {fileID: 4900000, guid: 44429f8847bc4b4c9c0fb8893513367c, type: 3}
   - {fileID: 4900000, guid: 572e3593d3b04c829de7ab6cd55799cc, type: 3}

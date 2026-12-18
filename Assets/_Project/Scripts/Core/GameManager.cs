@@ -119,6 +119,8 @@ namespace UntangleCat.Core
             _hud.OnRetryClicked += HandleRetry;
             _hud.OnNextStageClicked += HandleNextStage;
             _hud.OnHomePlayClicked += HandleHomePlay;
+            _hud.OnStageJumpSelected += HandleStageJumpSelected;
+            _hud.OnLevelSelectVisibilityChanged += HandleLevelSelectVisibilityChanged;
 
 #if UNITY_EDITOR
             string editorDbPath = UnityEditor.EditorPrefs.GetString("UntangleCat_EditorPlayDatabasePath", string.Empty);
@@ -173,12 +175,14 @@ namespace UntangleCat.Core
             State = GameState.Playing;
 
             _audio.ResetCombo();
+            _hud.ShowLevelSelect(false);
             _hud.ShowOutOfLivesModal(false);
             _hud.ShowLevelCompleteModal(false, _currentStage, _currentLevel.stageName, 0);
             _hud.UpdateStageHeader(_currentStage, _currentLevel.stageName);
             _hud.UpdateLives(_lives, _currentMaxLives);
             _hud.SetActionStates(_currentStage > 1, _currentStage < LevelCatalog.TotalStages, true);
 
+            _board.SetInputLocked(false);
             _board.LoadLevel(_currentLevel);
         }
 
@@ -315,6 +319,24 @@ namespace UntangleCat.Core
             _audio.PlayButtonClick();
             _haptics.PlayUiClick();
             LoadStage(_currentStage);
+        }
+
+        private void HandleLevelSelectVisibilityChanged(bool isOpen)
+        {
+            _audio?.PlayButtonClick();
+            _haptics?.PlayUiClick();
+            if (_board != null)
+            {
+                _board.SetInputLocked(isOpen || State != GameState.Playing);
+            }
+        }
+
+        private void HandleStageJumpSelected(int stageNumber)
+        {
+            if (_board != null && _board.IsBusy) return;
+            _audio?.PlayButtonClick();
+            _haptics?.PlayUiClick();
+            LoadStage(stageNumber);
         }
 
         private void HandleNextStage()

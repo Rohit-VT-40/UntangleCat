@@ -9,7 +9,7 @@
     "blockRadius": 0.34,
     "nodeScale": 1,
     "freePlacement": true,
-    "layerBlocking": true,
+    "layerBlocking": false,
     "upperLayerOnlyBlocking": true,
     "boardWidth": 4.8,
     "boardHeight": 6.2,
