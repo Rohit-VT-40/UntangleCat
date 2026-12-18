@@ -53,6 +53,7 @@ namespace UntangleCat.Editor
             public Vector2 endPos;
             public int layerOrder;
             public Vector2[] path;
+            public Vector2[] handles;
             public bool hasUnlockDependency;
             public int unlockedBy;
             public int modifierType;
@@ -919,7 +920,19 @@ namespace UntangleCat.Editor
                                     Handles.DrawSolidDisc(guiMid, Vector3.forward, 3.6f);
                                 }
                             }
-                            else if (selected && s.path.Length > 2 && s.path.Length <= 40)
+                            else if (selected && s.HasHandles)
+                            {
+                                for (int p = 1; p < s.handles.Length - 1; p++)
+                                {
+                                    Vector2 vGui = WorldToGui(s.handles[p], localOrigin, pxPerUnit);
+                                    bool isActiveVtx = _dragMode == DragMode.MovePathVertex && _dragStrandId == s.id && _dragPathVertexIndex == p;
+                                    Handles.color = Color.white;
+                                    Handles.DrawSolidDisc(vGui, Vector3.forward, isActiveVtx ? 7.2f : 5.8f);
+                                    Handles.color = isActiveVtx ? new Color(1f, 0.62f, 0.08f) : new Color(0.15f, 0.55f, 0.95f);
+                                    Handles.DrawSolidDisc(vGui, Vector3.forward, isActiveVtx ? 5.0f : 3.9f);
+                                }
+                            }
+                            else if (selected && s.path.Length >= 2 && s.path.Length <= 40)
                             {
                                 if (s.path.Length <= 24)
                                 {
@@ -976,23 +989,24 @@ namespace UntangleCat.Editor
 
         private void DrawStrandCurve(YarnStrandData s, Vector2 center, float pxPerUnit, bool ghosted, bool isPreview = false)
         {
-            int segs = s.HasPath ? Mathf.Clamp(s.path.Length - 1, 22, 720) : 22;
-            if (_curvePtsCache.Length != segs + 1)
+            int pointCount = s.HasPath ? Mathf.Clamp(s.path.Length, 2, 721) : 23;
+            bool directPath = s.HasPath && s.path.Length == pointCount;
+            if (_curvePtsCache.Length != pointCount)
             {
-                _curvePtsCache = new Vector3[segs + 1];
+                _curvePtsCache = new Vector3[pointCount];
             }
-            if (s.HasPath && s.path.Length - 1 <= 720)
+            if (directPath)
             {
-                for (int k = 0; k < s.path.Length; k++)
+                for (int k = 0; k < pointCount; k++)
                 {
                     _curvePtsCache[k] = WorldToGui(s.path[k], center, pxPerUnit);
                 }
             }
             else
             {
-                for (int k = 0; k <= segs; k++)
+                for (int k = 0; k < pointCount; k++)
                 {
-                    float t = (float)k / segs;
+                    float t = (float)k / (pointCount - 1);
                     _curvePtsCache[k] = WorldToGui(BezierUtility.Evaluate(s, t), center, pxPerUnit);
                 }
             }
@@ -1488,9 +1502,22 @@ namespace UntangleCat.Editor
 
                 if (_toolMode == DrawToolMode.SelectEdit && _selectedStrandId >= 0 && TryFindStrandIndex(_selectedStrandId, out int selIdx))
                 {
+                    float segmentHitRadius = Mathf.Max(0.20f, 16f / Mathf.Max(pxPerUnit, 16f));
                     YarnStrandData sel = _level.strands[selIdx];
                     if (!sel.HasPath)
                     {
+                        if (e.shift && TryFindClosestBezierPoint(sel, cursorWorld, segmentHitRadius, out float bestT, out Vector2 curvePt))
+                        {
+                            _pendingDragUndo = CaptureSnapshot();
+                            LockDragBounds();
+                            int newIdx = ConvertBezierAndInsertPoint(selIdx, bestT, curvePt);
+                            _dragMode = DragMode.MovePathVertex;
+                            _dragStrandId = sel.id;
+                            _dragPathVertexIndex = newIdx;
+                            e.Use();
+                            return;
+                        }
+
                         Vector2 guiMid = WorldToGui(BezierUtility.Evaluate(sel, 0.5f), center, pxPerUnit);
                         if (Vector2.Distance(e.mousePosition, guiMid) <= 13f)
                         {
@@ -1506,7 +1533,8 @@ namespace UntangleCat.Editor
                     {
                         if (TryHitSelectedPolyVertex(e.mousePosition, center, pxPerUnit, out int vIdx))
                         {
-                            if (e.alt && sel.path.Length > 2)
+                            int controlCount = sel.HasHandles ? sel.handles.Length : sel.path.Length;
+                            if (e.alt && controlCount > 2)
                             {
                                 PushUndoState();
                                 RemovePathVertex(selIdx, vIdx);
@@ -1523,16 +1551,42 @@ namespace UntangleCat.Editor
                             return;
                         }
 
-                        if (e.shift && sel.path.Length <= 40 && TryFindSelectedPolySegmentInsert(sel, cursorWorld, out int insertAt, out Vector2 insertPt))
+                        if (e.shift)
                         {
-                            _pendingDragUndo = CaptureSnapshot();
-                            LockDragBounds();
-                            InsertPathVertex(selIdx, insertAt, insertPt);
-                            _dragMode = DragMode.MovePathVertex;
-                            _dragStrandId = sel.id;
-                            _dragPathVertexIndex = insertAt;
-                            e.Use();
-                            return;
+                            if (sel.HasHandles)
+                            {
+                                if (TryFindSelectedHandleInsert(sel, cursorWorld, segmentHitRadius, out int insertHandleAt, out Vector2 insertHandlePt))
+                                {
+                                    _pendingDragUndo = CaptureSnapshot();
+                                    LockDragBounds();
+                                    InsertPathVertex(selIdx, insertHandleAt, insertHandlePt);
+                                    _dragMode = DragMode.MovePathVertex;
+                                    _dragStrandId = sel.id;
+                                    _dragPathVertexIndex = insertHandleAt;
+                                    e.Use();
+                                    return;
+                                }
+                            }
+                            else if (sel.path.Length <= 40)
+                            {
+                                if (TryFindSelectedPolySegmentInsert(sel, cursorWorld, segmentHitRadius, out int insertAt, out Vector2 insertPt))
+                                {
+                                    _pendingDragUndo = CaptureSnapshot();
+                                    LockDragBounds();
+                                    InsertPathVertex(selIdx, insertAt, insertPt);
+                                    _dragMode = DragMode.MovePathVertex;
+                                    _dragStrandId = sel.id;
+                                    _dragPathVertexIndex = insertAt;
+                                    e.Use();
+                                    return;
+                                }
+                            }
+                            else if (TryFindClosestBezierPoint(sel, cursorWorld, segmentHitRadius, out _, out _))
+                            {
+                                ShowNotification(new GUIContent("Dense smooth path (>40 pts): click 'Edit Handles' first to add/move dots."));
+                                e.Use();
+                                return;
+                            }
                         }
                     }
                 }
@@ -1624,17 +1678,28 @@ namespace UntangleCat.Editor
                         _level.strands[idx] = s;
                         MarkModified(recomputeOnly: true);
                     }
-                    else if (_dragMode == DragMode.MovePathVertex && s.HasPath && _dragPathVertexIndex > 0 && _dragPathVertexIndex < s.path.Length - 1)
+                    else if (_dragMode == DragMode.MovePathVertex && s.HasPath)
                     {
                         Vector2 targetPos = clampedWorld;
                         if (!_level.freePlacement && _snapToGrid && !e.alt && TryGetClosestGridDot(clampedWorld, 0.28f, out int col, out int row))
                         {
                             targetPos = GridIndexToWorld(col, row);
                         }
-                        s.path[_dragPathVertexIndex] = targetPos;
-                        s.controlPos = s.path[s.path.Length / 2];
-                        _level.strands[idx] = s;
-                        MarkModified(recomputeOnly: true);
+
+                        if (s.HasHandles && _dragPathVertexIndex > 0 && _dragPathVertexIndex < s.handles.Length - 1)
+                        {
+                            s.handles[_dragPathVertexIndex] = targetPos;
+                            RebuildSplineFromHandles(ref s);
+                            _level.strands[idx] = s;
+                            MarkModified(recomputeOnly: true);
+                        }
+                        else if (!s.HasHandles && _dragPathVertexIndex > 0 && _dragPathVertexIndex < s.path.Length - 1)
+                        {
+                            s.path[_dragPathVertexIndex] = targetPos;
+                            s.controlPos = s.path[s.path.Length / 2];
+                            _level.strands[idx] = s;
+                            MarkModified(recomputeOnly: true);
+                        }
                     }
                     else if (_dragMode == DragMode.MoveStartCat || _dragMode == DragMode.MoveEndCat)
                     {
@@ -1657,11 +1722,13 @@ namespace UntangleCat.Editor
                         {
                             s.startPos = targetPos;
                             if (s.HasPath) s.path[0] = targetPos;
+                            if (s.HasHandles) RebuildSplineFromHandles(ref s);
                         }
                         else
                         {
                             s.endPos = targetPos;
                             if (s.HasPath) s.path[s.path.Length - 1] = targetPos;
+                            if (s.HasHandles) RebuildSplineFromHandles(ref s);
                         }
 
                         _level.strands[idx] = s;
@@ -1976,20 +2043,62 @@ namespace UntangleCat.Editor
                 DrawYarnOverlapSection(sel);
 
                 GUILayout.Space(4f);
-                if (sel.HasPath)
+                if (sel.HasHandles)
+                {
+                    EditorGUILayout.LabelField($"Smooth Curve ({Mathf.Max(0, sel.handles.Length - 2)} control dots • {sel.path.Length} pts)", EditorStyles.miniBoldLabel);
+                    EditorGUILayout.LabelField("Drag blue dots (stays silky!) • Shift+Click line: +dot • Alt+Click dot: -dot", EditorStyles.wordWrappedMiniLabel);
+                    EditorGUILayout.BeginHorizontal();
+                    GUI.enabled = sel.handles.Length > 2;
+                    if (GUILayout.Button("Sharp Poly")) ConvertHandlesToSharpPoly(selIdx);
+                    GUI.enabled = sel.handles.Length > 5;
+                    if (GUILayout.Button("Fewer Dots")) SimplifyToEditableHandles(selIdx, Mathf.Max(4, sel.handles.Length / 2));
+                    GUI.enabled = true;
+                    if (GUILayout.Button("To 1-Pt Curve")) ConvertPolyToBezier(selIdx);
+                    EditorGUILayout.EndHorizontal();
+
+                    GUILayout.Space(3f);
+                    EditorGUILayout.BeginHorizontal();
+                    Color prevBoxBg = GUI.backgroundColor;
+                    if (_toolMode == DrawToolMode.BoxSmooth) GUI.backgroundColor = new Color(0.55f, 0.90f, 1.0f);
+                    if (GUILayout.Button(new GUIContent(_hasSmoothBox ? "Redraw Box (B)" : "Box Select Area (B)", "Draw a screenshot-style rectangle over any kinked area on canvas")))
+                    {
+                        SetDrawToolMode(DrawToolMode.BoxSmooth);
+                    }
+                    GUI.backgroundColor = prevBoxBg;
+
+                    int boxPts = _hasSmoothBox ? CountVerticesInBoxForStrand(sel, _smoothBoxWorldMin, _smoothBoxWorldMax) : 0;
+                    GUI.enabled = _hasSmoothBox && boxPts > 0;
+                    Color prevSmoothBg = GUI.backgroundColor;
+                    if (GUI.enabled) GUI.backgroundColor = new Color(0.45f, 0.92f, 0.62f);
+                    if (GUILayout.Button(boxPts > 0 ? $"Smooth Area ({boxPts})" : "Smooth Area"))
+                    {
+                        SmoothSelectedBoxArea();
+                    }
+                    GUI.backgroundColor = prevSmoothBg;
+
+                    GUI.enabled = _hasSmoothBox;
+                    if (GUILayout.Button("X", GUILayout.Width(22f)))
+                    {
+                        _hasSmoothBox = false;
+                        Repaint();
+                    }
+                    GUI.enabled = true;
+                    EditorGUILayout.EndHorizontal();
+                }
+                else if (sel.HasPath)
                 {
                     bool densePath = sel.path.Length > 40;
                     EditorGUILayout.LabelField($"Poly-Path ({sel.path.Length} points)", EditorStyles.miniBoldLabel);
                     string tip = densePath
-                        ? "Smooth curve (>40 pts) — click 'Edit Handles' to tweak control dots, then 'Smooth' to refit."
-                        : "Drag white dots • Shift+Click path: +pt • Alt+Click dot: -pt";
+                        ? "Smooth curve (>40 pts) — click 'Edit Handles' to tweak smooth blue dots."
+                        : "Drag white/blue dots • Shift+Click path: +pt • Alt+Click dot: -pt";
                     EditorGUILayout.LabelField(tip, EditorStyles.wordWrappedMiniLabel);
                     EditorGUILayout.BeginHorizontal();
                     GUI.enabled = sel.path.Length > 2;
-                    if (GUILayout.Button(densePath ? "Edit Handles" : "Simplify"))
+                    if (GUILayout.Button(densePath ? "Edit Handles" : "Smooth Spline"))
                     {
-                        if (densePath) SimplifyToEditableHandles(selIdx, 16);
-                        else SimplifyStrandPath(selIdx, 0.14f);
+                        if (densePath) SimplifyToEditableHandles(selIdx, 14);
+                        else ConvertSharpPolyToHandles(selIdx);
                     }
                     GUI.enabled = sel.path.Length >= 3;
                     if (GUILayout.Button("Smooth Full")) SmoothStrandPath(selIdx);
@@ -2159,7 +2268,8 @@ namespace UntangleCat.Editor
             if (!TryFindStrandIndex(strandId, out int idx)) return;
             YarnStrandData sel = _level.strands[idx];
             var menu = new GenericMenu();
-            if (sel.HasPath && sel.path.Length > 2 && vertexIndex > 0 && vertexIndex < sel.path.Length - 1)
+            int ptCount = sel.HasHandles ? sel.handles.Length : (sel.HasPath ? sel.path.Length : 0);
+            if (ptCount > 2 && vertexIndex > 0 && vertexIndex < ptCount - 1)
             {
                 menu.AddItem(new GUIContent("Delete Point (Alt+Click)"), false, () =>
                 {
@@ -2793,7 +2903,7 @@ namespace UntangleCat.Editor
             MarkModified(recomputeOnly: false);
         }
 
-        private void AddNewPolyStrand(List<Vector2> points)
+        private void AddNewPolyStrand(List<Vector2> points, List<Vector2> smoothHandles = null)
         {
             if (points == null || points.Count < 2) return;
             GetNextStrandIdAndLayer(out int nextId, out int maxLayer);
@@ -2804,7 +2914,8 @@ namespace UntangleCat.Editor
 
             var strand = new YarnStrandData(nextId, colorIdx, pStart, pMid, pEnd, maxLayer + 1)
             {
-                path = points.ToArray()
+                path = points.ToArray(),
+                handles = smoothHandles != null && smoothHandles.Count >= 2 ? smoothHandles.ToArray() : null
             };
             _level.strands.Add(strand);
             _selectedStrandId = nextId;
@@ -2840,13 +2951,17 @@ namespace UntangleCat.Editor
         {
             vertexIndex = -1;
             if (_selectedStrandId < 0 || !TryFindStrand(_selectedStrandId, out YarnStrandData sel)) return false;
-            if (!sel.HasPath || sel.path.Length <= 2 || sel.path.Length > 40) return false;
             if (_previewStep > 0 && _previewCleared.Contains(sel.id)) return false;
 
+            Vector2[] pts = sel.HasHandles
+                ? sel.handles
+                : (sel.HasPath && sel.path.Length > 2 && sel.path.Length <= 40 ? sel.path : null);
+            if (pts == null || pts.Length <= 2) return false;
+
             float bestDist = 10.5f;
-            for (int p = 1; p < sel.path.Length - 1; p++)
+            for (int p = 1; p < pts.Length - 1; p++)
             {
-                float d = Vector2.Distance(mouseGui, WorldToGui(sel.path[p], center, pxPerUnit));
+                float d = Vector2.Distance(mouseGui, WorldToGui(pts[p], center, pxPerUnit));
                 if (d <= bestDist)
                 {
                     bestDist = d;
@@ -2856,13 +2971,87 @@ namespace UntangleCat.Editor
             return vertexIndex > 0;
         }
 
-        private bool TryFindSelectedPolySegmentInsert(in YarnStrandData sel, Vector2 cursorWorld, out int insertAt, out Vector2 projectedPt)
+        private static bool TryFindSelectedHandleInsert(in YarnStrandData sel, Vector2 cursorWorld, float maxWorldDist, out int insertHandleAt, out Vector2 projectedPt)
+        {
+            insertHandleAt = -1;
+            projectedPt = cursorWorld;
+            if (!sel.HasHandles || !sel.HasPath) return false;
+
+            float bestSq = maxWorldDist * maxWorldDist;
+            int bestSegIdx = -1;
+            for (int i = 0; i < sel.path.Length - 1; i++)
+            {
+                Vector2 a = sel.path[i];
+                Vector2 b = sel.path[i + 1];
+                Vector2 ab = b - a;
+                float lenSq = ab.sqrMagnitude;
+                float t = lenSq > 1e-6f ? Mathf.Clamp01(Vector2.Dot(cursorWorld - a, ab) / lenSq) : 0f;
+                Vector2 proj = a + ab * t;
+                float dSq = (cursorWorld - proj).sqrMagnitude;
+                if (dSq <= bestSq)
+                {
+                    bestSq = dSq;
+                    bestSegIdx = i;
+                    projectedPt = proj;
+                }
+            }
+            if (bestSegIdx < 0) return false;
+
+            // Map each handle monotonically to its closest path index so we insert between the exact bracketing handles
+            int hCount = sel.handles.Length;
+            int minSearchIdx = 0;
+            int prevHandlePathIdx = 0;
+            for (int h = 1; h < hCount; h++)
+            {
+                int bestHPathIdx = minSearchIdx;
+                float bestHDistSq = float.MaxValue;
+                int limit = (h == hCount - 1) ? sel.path.Length - 1 : sel.path.Length - 2;
+                for (int pi = minSearchIdx; pi <= limit; pi++)
+                {
+                    float dSq = (sel.path[pi] - sel.handles[h]).sqrMagnitude;
+                    if (dSq < bestHDistSq)
+                    {
+                        bestHDistSq = dSq;
+                        bestHPathIdx = pi;
+                    }
+                }
+                if (bestSegIdx >= prevHandlePathIdx && bestSegIdx <= bestHPathIdx)
+                {
+                    insertHandleAt = h;
+                    return true;
+                }
+                prevHandlePathIdx = bestHPathIdx;
+                minSearchIdx = Mathf.Min(bestHPathIdx + 1, sel.path.Length - 1);
+            }
+
+            insertHandleAt = hCount - 1;
+            return true;
+        }
+
+        private static void RebuildSplineFromHandles(ref YarnStrandData s)
+        {
+            if (!s.HasHandles) return;
+            s.handles[0] = s.startPos;
+            s.handles[s.handles.Length - 1] = s.endPos;
+            if (s.handles.Length == 2)
+            {
+                s.path = new[] { s.startPos, s.endPos };
+            }
+            else
+            {
+                List<Vector2> spline = FreehandCurveUtility.FitSplineThroughAnchors(s.handles);
+                s.path = spline.ToArray();
+            }
+            s.controlPos = s.path[s.path.Length / 2];
+        }
+
+        private bool TryFindSelectedPolySegmentInsert(in YarnStrandData sel, Vector2 cursorWorld, float maxWorldDist, out int insertAt, out Vector2 projectedPt)
         {
             insertAt = -1;
             projectedPt = cursorWorld;
             if (!sel.HasPath || sel.path.Length < 2) return false;
 
-            float bestSq = 0.18f * 0.18f;
+            float bestSq = maxWorldDist * maxWorldDist;
             for (int i = 0; i < sel.path.Length - 1; i++)
             {
                 Vector2 a = sel.path[i];
@@ -2910,10 +3099,15 @@ namespace UntangleCat.Editor
                 }
 
                 CommitUndoSnapshot(_pendingDragUndo);
-                List<Vector2> finalPts = _polySmoothCurve && _activeDrawPoints.Count >= 3
-                    ? FreehandCurveUtility.FitSplineThroughAnchors(_activeDrawPoints)
-                    : _activeDrawPoints;
-                AddNewPolyStrand(finalPts);
+                if (_polySmoothCurve && _activeDrawPoints.Count >= 3)
+                {
+                    List<Vector2> finalPts = FreehandCurveUtility.FitSplineThroughAnchors(_activeDrawPoints);
+                    AddNewPolyStrand(finalPts, _activeDrawPoints);
+                }
+                else
+                {
+                    AddNewPolyStrand(_activeDrawPoints);
+                }
             }
 
             _pendingDragUndo = null;
@@ -2977,6 +3171,19 @@ namespace UntangleCat.Editor
         private void InsertPathVertex(int strandIdx, int insertAt, Vector2 pt)
         {
             YarnStrandData s = _level.strands[strandIdx];
+            if (s.HasHandles)
+            {
+                if (insertAt <= 0 || insertAt >= s.handles.Length) return;
+                var hList = new List<Vector2>(s.handles.Length + 1);
+                hList.AddRange(s.handles);
+                hList.Insert(insertAt, pt);
+                s.handles = hList.ToArray();
+                RebuildSplineFromHandles(ref s);
+                _level.strands[strandIdx] = s;
+                MarkModified(recomputeOnly: false);
+                return;
+            }
+
             if (!s.HasPath || insertAt <= 0 || insertAt >= s.path.Length) return;
 
             var list = new List<Vector2>(s.path.Length + 1);
@@ -2991,6 +3198,21 @@ namespace UntangleCat.Editor
         private void RemovePathVertex(int strandIdx, int vertexIdx)
         {
             YarnStrandData s = _level.strands[strandIdx];
+            if (s.HasHandles)
+            {
+                if (s.handles.Length <= 2 || vertexIdx <= 0 || vertexIdx >= s.handles.Length - 1) return;
+                var hList = new List<Vector2>(s.handles.Length - 1);
+                for (int i = 0; i < s.handles.Length; i++)
+                {
+                    if (i != vertexIdx) hList.Add(s.handles[i]);
+                }
+                s.handles = hList.ToArray();
+                RebuildSplineFromHandles(ref s);
+                _level.strands[strandIdx] = s;
+                MarkModified(recomputeOnly: false);
+                return;
+            }
+
             if (!s.HasPath || s.path.Length <= 2 || vertexIdx <= 0 || vertexIdx >= s.path.Length - 1) return;
 
             var list = new List<Vector2>(s.path.Length - 1);
@@ -3017,6 +3239,7 @@ namespace UntangleCat.Editor
             if (simplified.Count < 2) return;
 
             PushUndoState();
+            s.handles = null;
             s.path = simplified.ToArray();
             s.controlPos = s.path[s.path.Length / 2];
             _level.strands[strandIdx] = s;
@@ -3028,12 +3251,38 @@ namespace UntangleCat.Editor
             YarnStrandData s = _level.strands[strandIdx];
             if (!s.HasPath || s.path.Length <= 2) return;
 
-            List<Vector2> reduced = FreehandCurveUtility.SimplifyToTargetCount(s.path, maxHandles);
+            Vector2[] src = s.HasHandles ? s.handles : s.path;
+            List<Vector2> reduced = FreehandCurveUtility.SimplifyToTargetCount(src, maxHandles);
             if (reduced.Count < 2) return;
 
             PushUndoState();
-            s.path = reduced.ToArray();
+            s.handles = reduced.ToArray();
+            RebuildSplineFromHandles(ref s);
+            _level.strands[strandIdx] = s;
+            MarkModified(recomputeOnly: false);
+        }
+
+        private void ConvertHandlesToSharpPoly(int strandIdx)
+        {
+            YarnStrandData s = _level.strands[strandIdx];
+            if (!s.HasHandles) return;
+
+            PushUndoState();
+            s.path = (Vector2[])s.handles.Clone();
+            s.handles = null;
             s.controlPos = s.path[s.path.Length / 2];
+            _level.strands[strandIdx] = s;
+            MarkModified(recomputeOnly: false);
+        }
+
+        private void ConvertSharpPolyToHandles(int strandIdx)
+        {
+            YarnStrandData s = _level.strands[strandIdx];
+            if (!s.HasPath || s.path.Length < 3) return;
+
+            PushUndoState();
+            s.handles = (Vector2[])s.path.Clone();
+            RebuildSplineFromHandles(ref s);
             _level.strands[strandIdx] = s;
             MarkModified(recomputeOnly: false);
         }
@@ -3047,6 +3296,7 @@ namespace UntangleCat.Editor
             if (smoothed == null || smoothed.Length < 2) return;
 
             PushUndoState();
+            s.handles = null;
             s.path = smoothed;
             s.controlPos = s.path[s.path.Length / 2];
             _level.strands[strandIdx] = s;
@@ -3088,6 +3338,7 @@ namespace UntangleCat.Editor
             }
 
             PushUndoState();
+            s.handles = null;
             s.path = patched;
             s.controlPos = s.path[s.path.Length / 2];
             _level.strands[idx] = s;
@@ -3309,6 +3560,80 @@ namespace UntangleCat.Editor
             }
         }
 
+        private static bool TryFindClosestBezierPoint(in YarnStrandData sel, Vector2 cursorWorld, float maxWorldDist, out float bestT, out Vector2 closestPt)
+        {
+            bestT = 0.5f;
+            closestPt = sel.startPos;
+            const int Steps = 28;
+            float bestSq = maxWorldDist * maxWorldDist;
+            bool found = false;
+
+            for (int i = 0; i <= Steps; i++)
+            {
+                float t = (float)i / Steps;
+                Vector2 pt = BezierUtility.Evaluate(sel, t);
+                float dSq = (cursorWorld - pt).sqrMagnitude;
+                if (dSq <= bestSq)
+                {
+                    bestSq = dSq;
+                    bestT = t;
+                    closestPt = pt;
+                    found = true;
+                }
+            }
+            return found;
+        }
+
+        private int ConvertBezierAndInsertPoint(int strandIdx, float clickedT, Vector2 clickedPt)
+        {
+            YarnStrandData s = _level.strands[strandIdx];
+            Vector2 chordMid = (s.startPos + s.endPos) * 0.5f;
+            bool nearlyStraight = Vector2.Distance(s.controlPos, chordMid) < 0.06f;
+
+            var handleList = new List<Vector2>(6);
+            int targetIdx;
+            if (nearlyStraight)
+            {
+                handleList.Add(s.startPos);
+                handleList.Add(clickedPt);
+                handleList.Add(s.endPos);
+                targetIdx = 1;
+            }
+            else if (Mathf.Abs(clickedT - 0.5f) <= 0.12f)
+            {
+                handleList.Add(s.startPos);
+                handleList.Add(BezierUtility.Evaluate(s, 0.25f));
+                handleList.Add(clickedPt);
+                handleList.Add(BezierUtility.Evaluate(s, 0.75f));
+                handleList.Add(s.endPos);
+                targetIdx = 2;
+            }
+            else
+            {
+                Vector2 origMid = BezierUtility.Evaluate(s, 0.5f);
+                handleList.Add(s.startPos);
+                if (clickedT < 0.5f)
+                {
+                    handleList.Add(clickedPt);
+                    handleList.Add(origMid);
+                    targetIdx = 1;
+                }
+                else
+                {
+                    handleList.Add(origMid);
+                    handleList.Add(clickedPt);
+                    targetIdx = 2;
+                }
+                handleList.Add(s.endPos);
+            }
+
+            s.handles = handleList.ToArray();
+            RebuildSplineFromHandles(ref s);
+            _level.strands[strandIdx] = s;
+            MarkModified(recomputeOnly: false);
+            return targetIdx;
+        }
+
         private void ConvertBezierToPoly(int strandIdx, int pointCount)
         {
             YarnStrandData s = _level.strands[strandIdx];
@@ -3325,7 +3650,8 @@ namespace UntangleCat.Editor
             pts[count - 1] = s.endPos;
 
             PushUndoState();
-            s.path = pts;
+            s.handles = pts;
+            RebuildSplineFromHandles(ref s);
             _level.strands[strandIdx] = s;
             MarkModified(recomputeOnly: false);
         }
@@ -3340,6 +3666,7 @@ namespace UntangleCat.Editor
             Vector2 chordMid = (s.startPos + s.endPos) * 0.5f;
             s.controlPos = chordMid + (mid - chordMid) * 2f;
             s.path = null;
+            s.handles = null;
             _level.strands[strandIdx] = s;
             MarkModified(recomputeOnly: false);
         }
@@ -3890,6 +4217,13 @@ namespace UntangleCat.Editor
                         s.path[p] -= strandCenter;
                     }
                 }
+                if (s.handles != null)
+                {
+                    for (int h = 0; h < s.handles.Length; h++)
+                    {
+                        s.handles[h] -= strandCenter;
+                    }
+                }
                 _level.strands[i] = s;
             }
             MarkModified(recomputeOnly: false);
@@ -4212,6 +4546,10 @@ namespace UntangleCat.Editor
                     {
                         s.path = (Vector2[])s.path.Clone();
                     }
+                    if (s.handles != null)
+                    {
+                        s.handles = (Vector2[])s.handles.Clone();
+                    }
                     copy.strands.Add(s);
                 }
             }
@@ -4245,6 +4583,7 @@ namespace UntangleCat.Editor
                     endPos = s.endPos,
                     layerOrder = s.layerOrder,
                     path = s.path != null ? (Vector2[])s.path.Clone() : null,
+                    handles = s.handles != null ? (Vector2[])s.handles.Clone() : null,
                     hasUnlockDependency = s.hasUnlockDependency,
                     unlockedBy = s.unlockedBy,
                     modifierType = s.modifierType,
@@ -4279,6 +4618,7 @@ namespace UntangleCat.Editor
                 var strand = new YarnStrandData(st.id, st.colorIndex, st.startPos, st.controlPos, st.endPos, st.layerOrder)
                 {
                     path = st.path != null ? (Vector2[])st.path.Clone() : null,
+                    handles = st.handles != null ? (Vector2[])st.handles.Clone() : null,
                     hasUnlockDependency = st.hasUnlockDependency,
                     unlockedBy = st.unlockedBy,
                     modifierType = st.modifierType,

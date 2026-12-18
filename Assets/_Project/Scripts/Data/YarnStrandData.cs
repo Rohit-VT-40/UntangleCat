@@ -30,6 +30,7 @@ namespace UntangleCat.Data
         public Vector2 endPos;
         public int layerOrder;
         public Vector2[] path;
+        public Vector2[] handles;
         public bool hasUnlockDependency;
         public int unlockedBy;
         public int modifierType;
@@ -39,6 +40,7 @@ namespace UntangleCat.Data
         public int iceCount;
 
         public bool HasPath => path != null && path.Length >= 2;
+        public bool HasHandles => handles != null && handles.Length >= 2;
         public int UnlockedById => hasUnlockDependency ? unlockedBy : -1;
         public int UnlockTargetId => hasUnlockTarget ? unlockTargetId : -1;
 
@@ -68,6 +70,7 @@ namespace UntangleCat.Data
             this.endPos = endPos;
             this.layerOrder = layerOrder;
             this.path = null;
+            this.handles = null;
             this.hasUnlockDependency = false;
             this.unlockedBy = 0;
             this.modifierType = (int)StrandModifierType.None;
