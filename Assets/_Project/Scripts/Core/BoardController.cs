@@ -69,6 +69,7 @@ namespace UntangleCat.Core
         private float _currentBlockRadius;
         private GameSettings _settings;
         private float _lastCamAspect = -1f;
+        private bool _lastFitBoardToScreen;
         private int _hoveredStrandId = -1;
         private bool _inputLocked;
         private int _activeAnimations;
@@ -311,7 +312,9 @@ namespace UntangleCat.Core
 
         private void Update()
         {
-            if (_mainCam != null && _currentLevel != null && !Mathf.Approximately(_mainCam.aspect, _lastCamAspect))
+            bool fitBoard = _settings != null && _settings.fitBoardToScreen;
+            if (_mainCam != null && _currentLevel != null &&
+                (!Mathf.Approximately(_mainCam.aspect, _lastCamAspect) || fitBoard != _lastFitBoardToScreen))
             {
                 FrameCameraToBoard();
             }
@@ -969,12 +972,17 @@ namespace UntangleCat.Core
             float aspect = Mathf.Max(0.45f, _mainCam.aspect);
             _lastCamAspect = _mainCam.aspect;
 
-            // Keep cat/yarn size strictly constant across every level; oversized carpets extend beyond phone edges
+            bool fitBoard = _settings != null && _settings.fitBoardToScreen;
+            _lastFitBoardToScreen = fitBoard;
+
+            // Keep cat/yarn size constant across levels unless Fit Board To Screen is enabled for oversized levels
             float constantOrtho = Mathf.Max(ReferenceHalfHeight, ReferenceHalfWidth / aspect);
             float fullFitOrtho = Mathf.Max(constantOrtho, Mathf.Max(halfH, halfW / aspect));
 
-            _baseOrthoSize = constantOrtho;
-            _minZoom = Mathf.Clamp(constantOrtho / fullFitOrtho, 0.45f, 0.85f);
+            _baseOrthoSize = fitBoard ? fullFitOrtho : constantOrtho;
+            _minZoom = fitBoard
+                ? 0.85f
+                : Mathf.Clamp(constantOrtho / fullFitOrtho, 0.45f, 0.85f);
             // Shift camera slightly down in world space so board appears cleanly centered between top HUD and bottom bar
             _baseCamCenter = new Vector2(bounds.center.x, bounds.center.y - 0.12f);
 

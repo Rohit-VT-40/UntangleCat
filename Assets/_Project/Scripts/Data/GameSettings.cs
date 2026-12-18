@@ -32,6 +32,7 @@ namespace UntangleCat.Data
         public string blockedToastMessage = "Bonk! Another kitty is sitting on that yarn!";
 
         [Header("Board & Camera Controls")]
+        public bool fitBoardToScreen;
         [Min(0.1f)] public float tapHitRadius = 0.48f;
         [Min(0.05f)] public float slideDuration = 0.46f;
         [Range(0.5f, 2.0f)] public float defaultZoom = 1.0f;

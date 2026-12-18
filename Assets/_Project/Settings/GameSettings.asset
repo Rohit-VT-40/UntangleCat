@@ -22,6 +22,7 @@ MonoBehaviour:
   stageWinModalDelay: 0.45
   outOfLivesModalDelay: 0.32
   blockedToastMessage: Bonk! Another kitty is sitting on that yarn!
+  fitBoardToScreen: 1
   tapHitRadius: 0.48
   slideDuration: 0.46
   defaultZoom: 1
