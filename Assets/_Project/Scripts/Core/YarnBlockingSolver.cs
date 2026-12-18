@@ -50,9 +50,15 @@ namespace UntangleCat.Core
             in YarnStrandData otherCatOwner,
             in YarnStrandData target,
             float blockRadius = 0f,
-            bool layerBlocking = false)
+            bool layerBlocking = false,
+            bool upperLayerOnly = false)
         {
             if (otherCatOwner.id == target.id)
+            {
+                return false;
+            }
+
+            if (upperLayerOnly && otherCatOwner.layerOrder <= target.layerOrder)
             {
                 return false;
             }
@@ -115,7 +121,8 @@ namespace UntangleCat.Core
             HashSet<int> clearedIds,
             float blockRadius = 0f,
             HashSet<int> mergedIds = null,
-            bool layerBlocking = false)
+            bool layerBlocking = false,
+            bool upperLayerOnly = false)
         {
             YarnStrandData target = default;
             bool found = false;
@@ -181,6 +188,7 @@ namespace UntangleCat.Core
                 YarnStrandData other = allStrands[i];
                 if (other.id == targetStrandId) continue;
                 if (clearedIds != null && clearedIds.Contains(other.id)) continue;
+                if (upperLayerOnly && other.layerOrder <= target.layerOrder) continue;
                 _activeBlockersBuffer.Add(other);
 
                 if (layerBlocking && other.layerOrder > target.layerOrder)
@@ -264,7 +272,7 @@ namespace UntangleCat.Core
             for (int b = 0; b < _activeBlockersBuffer.Count; b++)
             {
                 YarnStrandData other = _activeBlockersBuffer[b];
-                if (DoesUpperBlockLower(other, target, blockRadius, layerBlocking))
+                if (DoesUpperBlockLower(other, target, blockRadius, layerBlocking, upperLayerOnly))
                 {
                     BezierUtility.SampleCurve(target, SampleSegments, _polyBuffer);
                     bool catBlocked = blockRadius > 0f
@@ -321,7 +329,8 @@ namespace UntangleCat.Core
             HashSet<int> clearedIds,
             List<int> outBlockingIds = null,
             float blockRadius = 0f,
-            bool layerBlocking = false)
+            bool layerBlocking = false,
+            bool upperLayerOnly = false)
         {
             outBlockingIds?.Clear();
 
@@ -362,7 +371,7 @@ namespace UntangleCat.Core
                 if (other.id == targetStrandId) continue;
                 if (clearedIds != null && clearedIds.Contains(other.id)) continue;
 
-                if (DoesUpperBlockLower(other, target, blockRadius, layerBlocking))
+                if (DoesUpperBlockLower(other, target, blockRadius, layerBlocking, upperLayerOnly))
                 {
                     blocked = true;
                     if (outBlockingIds == null) return true;
@@ -380,7 +389,8 @@ namespace UntangleCat.Core
             IReadOnlyList<YarnStrandData> allStrands,
             HashSet<int> clearedIds,
             float blockRadius = 0f,
-            bool layerBlocking = false)
+            bool layerBlocking = false,
+            bool upperLayerOnly = false)
         {
             int bestId = -1;
             int bestLayer = int.MinValue;
@@ -390,7 +400,7 @@ namespace UntangleCat.Core
                 YarnStrandData candidate = allStrands[i];
                 if (clearedIds != null && clearedIds.Contains(candidate.id)) continue;
 
-                if (!IsStrandBlocked(candidate.id, allStrands, clearedIds, null, blockRadius, layerBlocking))
+                if (!IsStrandBlocked(candidate.id, allStrands, clearedIds, null, blockRadius, layerBlocking, upperLayerOnly))
                 {
                     if (candidate.layerOrder > bestLayer)
                     {
@@ -419,7 +429,7 @@ namespace UntangleCat.Core
             var cleared = new HashSet<int>();
             while (cleared.Count < level.strands.Count)
             {
-                int nextId = FindHintStrandId(level.strands, cleared, level.blockRadius, level.layerBlocking);
+                int nextId = FindHintStrandId(level.strands, cleared, level.blockRadius, level.layerBlocking, level.upperLayerOnlyBlocking);
                 if (nextId < 0)
                 {
                     return false;

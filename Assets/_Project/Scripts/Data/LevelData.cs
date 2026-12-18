@@ -20,6 +20,9 @@ namespace UntangleCat.Data
         public float nodeScale;
         public bool freePlacement;
         public bool layerBlocking;
+        public bool upperLayerOnlyBlocking;
+        public float boardWidth;
+        public float boardHeight;
         public List<YarnStrandData> strands = new List<YarnStrandData>();
 
         public LevelData(int stageNumber, string stageName, int maxLives = 3)

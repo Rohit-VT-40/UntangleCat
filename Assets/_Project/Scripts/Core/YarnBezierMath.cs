@@ -270,6 +270,99 @@ namespace UntangleCat.Core
             return p.x <= Mathf.Max(a.x, b.x) + 1e-4f && p.x >= Mathf.Min(a.x, b.x) - 1e-4f &&
                    p.y <= Mathf.Max(a.y, b.y) + 1e-4f && p.y >= Mathf.Min(a.y, b.y) - 1e-4f;
         }
+
+        /// <summary>
+        /// Shared board bounds calculation for runtime camera, tabletop carpet, Game Preview, and Level Editor.
+        /// Encapsulates all strands and optional fixed Free-Shape board dimensions around origin.
+        /// </summary>
+        public static void ComputeBoardExtents(
+            LevelData level,
+            out Vector2 center,
+            out Vector2 size,
+            float gridStep = 0.80f,
+            float defaultFreeWidth = 4.8f,
+            float defaultFreeHeight = 6.8f,
+            bool includeFixedFrame = true)
+        {
+            if (level == null)
+            {
+                center = Vector2.zero;
+                size = new Vector2(defaultFreeWidth, defaultFreeHeight);
+                return;
+            }
+
+            bool hasFixedFrame = includeFixedFrame && level.freePlacement && level.boardWidth > 0.01f && level.boardHeight > 0.01f;
+            float minX = 0f, maxX = 0f, minY = 0f, maxY = 0f;
+            bool hasBounds = false;
+
+            if (hasFixedFrame)
+            {
+                float hw = level.boardWidth * 0.5f;
+                float hh = level.boardHeight * 0.5f;
+                minX = -hw;
+                maxX = hw;
+                minY = -hh;
+                maxY = hh;
+                hasBounds = true;
+            }
+
+            if (level.strands != null && level.strands.Count > 0)
+            {
+                for (int i = 0; i < level.strands.Count; i++)
+                {
+                    YarnStrandData s = level.strands[i];
+                    if (s.HasPath)
+                    {
+                        for (int p = 0; p < s.path.Length; p++)
+                        {
+                            EncapsulatePoint(s.path[p], ref minX, ref maxX, ref minY, ref maxY, ref hasBounds);
+                        }
+                    }
+                    else
+                    {
+                        EncapsulatePoint(s.startPos, ref minX, ref maxX, ref minY, ref maxY, ref hasBounds);
+                        EncapsulatePoint(s.endPos, ref minX, ref maxX, ref minY, ref maxY, ref hasBounds);
+                        EncapsulatePoint(Evaluate(s, 0.25f), ref minX, ref maxX, ref minY, ref maxY, ref hasBounds);
+                        EncapsulatePoint(Evaluate(s, 0.50f), ref minX, ref maxX, ref minY, ref maxY, ref hasBounds);
+                        EncapsulatePoint(Evaluate(s, 0.75f), ref minX, ref maxX, ref minY, ref maxY, ref hasBounds);
+                    }
+                }
+            }
+
+            if (!hasBounds)
+            {
+                center = Vector2.zero;
+                if (level.freePlacement)
+                {
+                    size = new Vector2(defaultFreeWidth, defaultFreeHeight);
+                }
+                else
+                {
+                    float w = Mathf.Max(2f, (Mathf.Max(3, level.gridCols) - 1) * gridStep);
+                    float h = Mathf.Max(2f, (Mathf.Max(3, level.gridRows) - 1) * gridStep);
+                    size = new Vector2(w, h);
+                }
+                return;
+            }
+
+            center = new Vector2((minX + maxX) * 0.5f, (minY + maxY) * 0.5f);
+            size = new Vector2(Mathf.Max(0.1f, maxX - minX), Mathf.Max(0.1f, maxY - minY));
+        }
+
+        private static void EncapsulatePoint(Vector2 pt, ref float minX, ref float maxX, ref float minY, ref float maxY, ref bool hasBounds)
+        {
+            if (!hasBounds)
+            {
+                minX = maxX = pt.x;
+                minY = maxY = pt.y;
+                hasBounds = true;
+                return;
+            }
+            if (pt.x < minX) minX = pt.x;
+            if (pt.x > maxX) maxX = pt.x;
+            if (pt.y < minY) minY = pt.y;
+            if (pt.y > maxY) maxY = pt.y;
+        }
     }
 
     /// <summary>
@@ -336,7 +429,7 @@ namespace UntangleCat.Core
                 Vector2 nOut = new Vector2(-dOut.y, dOut.x);
                 float dot = Vector2.Dot(dIn, dOut);
 
-                if (dot >= 0.88f)
+                if (dot >= 0.965f)
                 {
                     Vector2 nSum = nIn + nOut;
                     Vector2 nAvg = nSum.sqrMagnitude > 1e-6f ? nSum.normalized : nIn;
@@ -355,9 +448,9 @@ namespace UntangleCat.Core
                     Vector2 innerDirOut = leftTurn ? nOut : -nOut;
                     Vector2 bSum = innerDirIn + innerDirOut;
                     Vector2 bDir = bSum.sqrMagnitude > 1e-6f ? bSum.normalized : innerDirIn;
-                    float denom = Mathf.Max(0.45f, Vector2.Dot(bDir, innerDirIn));
-                    float maxInner = Mathf.Min(halfWidth * 1.35f, Mathf.Min(lenIn, lenOut) * 0.85f);
-                    float innerDist = Mathf.Min(halfWidth / denom, Mathf.Max(halfWidth * 0.30f, maxInner));
+                    float denom = Mathf.Max(0.58f, Vector2.Dot(bDir, innerDirIn));
+                    // Never shrink innerDist below ~halfWidth (collapsing it pulls uv.y=0/1 white halo inward as a cutout notch)
+                    float innerDist = Mathf.Clamp(halfWidth / denom, halfWidth * 0.96f, halfWidth * 1.28f);
                     Vector2 innerPt = CleanPts[i] + bDir * innerDist;
 
                     Vector2 outerStartDir = -innerDirIn;
@@ -449,8 +542,8 @@ namespace UntangleCat.Core
                     return;
                 }
 
-                // Collapse tiny double-bends at sharp star/polygon tips (< ~2.1x halfWidth) so corners round cleanly without micro-knots
-                float minTurnSpan = Mathf.Max(0.01f, halfWidth * 2.1f);
+                // Collapse tiny needle reversals (< ~0.85x halfWidth) so extreme hairpin noise doesn't twist ribbon quads
+                float minNeedleSpan = Mathf.Max(0.01f, halfWidth * 0.85f);
                 outPts.Add(RawPts[0]);
                 for (int i = 1; i < RawPts.Count - 1; i++)
                 {
@@ -462,11 +555,11 @@ namespace UntangleCat.Core
                     if (d1 < 0.002f) continue;
 
                     float d2 = Vector2.Distance(curr, next);
-                    if (d1 < minTurnSpan && d2 < minTurnSpan)
+                    if (d1 < minNeedleSpan && d2 < minNeedleSpan)
                     {
                         Vector2 a = (curr - prev).normalized;
                         Vector2 b = (next - curr).normalized;
-                        if (Vector2.Dot(a, b) < 0.55f)
+                        if (Vector2.Dot(a, b) < -0.25f)
                         {
                             outPts[outPts.Count - 1] = (prev + curr) * 0.5f;
                             continue;

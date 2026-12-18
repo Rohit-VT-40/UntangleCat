@@ -10,6 +10,8 @@
     "nodeScale": 1,
     "freePlacement": true,
     "layerBlocking": true,
+    "boardWidth": 0,
+    "boardHeight": 0,
     "strands": [
         {
             "id": 0,

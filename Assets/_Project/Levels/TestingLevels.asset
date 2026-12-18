@@ -14,4 +14,5 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::UntangleCat.Data.LevelDatabase
   databaseName: Testing Levels
   description: Personal sandbox database for editing and testing custom levels.
-  _levels: []
+  _levels:
+  - {fileID: 4900000, guid: 502572ee95d080949a9c3fe206c99666, type: 3}

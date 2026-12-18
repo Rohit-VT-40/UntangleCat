@@ -68,6 +68,7 @@ namespace UntangleCat.Core
         private float _currentNodeScale = 1f;
         private float _currentBlockRadius;
         private bool _currentLayerBlocking;
+        private bool _currentUpperLayerOnlyBlocking;
         private GameSettings _settings;
         private float _lastCamAspect = -1f;
         private bool _lastFitBoardToScreen;
@@ -174,6 +175,7 @@ namespace UntangleCat.Core
             _currentNodeScale = level != null && level.nodeScale > 0f ? level.nodeScale : 0f;
             _currentBlockRadius = level != null ? level.blockRadius : 0f;
             _currentLayerBlocking = level != null && level.layerBlocking;
+            _currentUpperLayerOnlyBlocking = level != null && level.upperLayerOnlyBlocking;
             LastBlockWasLock = false;
             LastBlockWasIce = false;
             LastBlockWasLayer = false;
@@ -236,7 +238,7 @@ namespace UntangleCat.Core
         public int GetHintStrandId()
         {
             if (_currentLevel == null) return -1;
-            return BlockingSolver.FindHintStrandId(_currentLevel.strands, _clearedIds, _currentBlockRadius, _currentLayerBlocking);
+            return BlockingSolver.FindHintStrandId(_currentLevel.strands, _clearedIds, _currentBlockRadius, _currentLayerBlocking, _currentUpperLayerOnlyBlocking);
         }
 
         public void ShowHint(int strandId)
@@ -631,7 +633,8 @@ namespace UntangleCat.Core
                 _clearedIds,
                 _currentBlockRadius,
                 _mergedIds,
-                _currentLayerBlocking);
+                _currentLayerBlocking,
+                _currentUpperLayerOnlyBlocking);
 
             if (hit.IsBlocked)
             {
@@ -947,28 +950,12 @@ namespace UntangleCat.Core
         private void FrameCameraToBoard()
         {
             if (_mainCam == null) _mainCam = Camera.main;
-            if (_mainCam == null || _currentLevel == null || _currentLevel.strands.Count == 0) return;
+            if (_mainCam == null || _currentLevel == null) return;
+            bool hasFixedArea = _currentLevel.freePlacement && _currentLevel.boardWidth > 0.01f && _currentLevel.boardHeight > 0.01f;
+            if (_currentLevel.strands.Count == 0 && !hasFixedArea) return;
 
-            Bounds bounds = new Bounds(_currentLevel.strands[0].startPos, Vector3.zero);
-            for (int i = 0; i < _currentLevel.strands.Count; i++)
-            {
-                YarnStrandData s = _currentLevel.strands[i];
-                if (s.HasPath)
-                {
-                    for (int p = 0; p < s.path.Length; p++)
-                    {
-                        bounds.Encapsulate(s.path[p]);
-                    }
-                }
-                else
-                {
-                    bounds.Encapsulate(s.startPos);
-                    bounds.Encapsulate(s.endPos);
-                    bounds.Encapsulate(BezierUtility.Evaluate(s, 0.25f));
-                    bounds.Encapsulate(BezierUtility.Evaluate(s, 0.50f));
-                    bounds.Encapsulate(BezierUtility.Evaluate(s, 0.75f));
-                }
-            }
+            BezierUtility.ComputeBoardExtents(_currentLevel, out Vector2 boundsCenter, out Vector2 boundsSize, GridStep);
+            Bounds bounds = new Bounds(boundsCenter, new Vector3(boundsSize.x, boundsSize.y, 0f));
 
             _boardBounds = bounds;
             float padX = 1.35f;

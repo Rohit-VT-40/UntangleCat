@@ -30,7 +30,8 @@ namespace UntangleCat.Editor
             MoveControl,
             MovePathVertex,
             DrawPolyClick,
-            DrawFreehand
+            DrawFreehand,
+            DrawSmoothBox
         }
 
         private enum DrawToolMode
@@ -38,7 +39,8 @@ namespace UntangleCat.Editor
             SelectEdit,
             Curve,
             PolyClick,
-            FreehandPen
+            FreehandPen,
+            BoxSmooth
         }
 
         [Serializable]
@@ -70,6 +72,9 @@ namespace UntangleCat.Editor
             public float nodeScale;
             public bool freePlacement;
             public bool layerBlocking;
+            public bool upperLayerOnlyBlocking;
+            public float boardWidth;
+            public float boardHeight;
             public List<StrandSnapshot> strands = new List<StrandSnapshot>();
         }
 
@@ -103,6 +108,13 @@ namespace UntangleCat.Editor
         private bool _hasLockedDragBounds;
         private Bounds _lockedDragBounds;
 
+        private bool _hasSmoothBox;
+        private Vector2 _smoothBoxWorldMin;
+        private Vector2 _smoothBoxWorldMax;
+        private Vector2 _smoothBoxDragStartWorld;
+        [SerializeField] private float _boxSmoothStrength = 0.80f;
+        private bool[] _boxMaskCache = new bool[256];
+
         private readonly List<int> _solveOrder = new List<int>();
         private readonly HashSet<int> _emptyCleared = new HashSet<int>();
         private readonly HashSet<int> _previewCleared = new HashSet<int>();
@@ -130,10 +142,16 @@ namespace UntangleCat.Editor
         private bool _showHelpTips = false;
         private int _hoveredStrandId = -1;
 
+        private const float PhoneAspectRatio = 9f / 16f;
+        private const float DefaultFreeAreaWidth = 4.8f;
+        private const float DefaultFreeAreaHeight = 6.8f;
+
         private UntangleLevelGamePreview _gamePreview;
         private bool _gamePreviewEnabled;
         private bool _gamePreviewFitBoard = true;
         private bool _gamePreviewDirty;
+        [SerializeField] private bool _showPhoneFrameGuide = true;
+        private static GUIStyle _guideLabelStyle;
 
         private bool _showColorForm;
         private int _editingColorIndex = -1;
@@ -254,9 +272,27 @@ namespace UntangleCat.Editor
             Event e = Event.current;
             if (e.type != EventType.KeyDown) return;
 
-            if (e.keyCode == KeyCode.Escape && _dragMode != DragMode.None)
+            if (e.keyCode == KeyCode.Escape)
             {
-                CancelActiveDrag();
+                if (_dragMode != DragMode.None)
+                {
+                    CancelActiveDrag();
+                    e.Use();
+                    return;
+                }
+                if (_hasSmoothBox)
+                {
+                    _hasSmoothBox = false;
+                    e.Use();
+                    Repaint();
+                    return;
+                }
+            }
+
+            if (_hasSmoothBox && _dragMode == DragMode.None && GUIUtility.keyboardControl == 0 &&
+                (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter))
+            {
+                SmoothSelectedBoxArea();
                 e.Use();
                 return;
             }
@@ -333,6 +369,12 @@ namespace UntangleCat.Editor
                     e.Use();
                     return;
                 }
+                if (e.keyCode == KeyCode.Alpha5 || e.keyCode == KeyCode.B)
+                {
+                    SetDrawToolMode(DrawToolMode.BoxSmooth);
+                    e.Use();
+                    return;
+                }
             }
 
             if ((e.keyCode == KeyCode.Delete || e.keyCode == KeyCode.Backspace) && GUIUtility.keyboardControl == 0 && _selectedStrandId >= 0)
@@ -362,6 +404,7 @@ namespace UntangleCat.Editor
             DrawToolModeButton(DrawToolMode.Curve, "Curve", 50f);
             DrawToolModeButton(DrawToolMode.PolyClick, "Poly Points", 74f);
             DrawToolModeButton(DrawToolMode.FreehandPen, "Freehand", 68f);
+            DrawToolModeButton(DrawToolMode.BoxSmooth, "Box Smooth", 78f);
 
             if (_toolMode == DrawToolMode.FreehandPen)
             {
@@ -370,6 +413,28 @@ namespace UntangleCat.Editor
                 _freehandSmoothness = GUILayout.HorizontalSlider(_freehandSmoothness, 0f, 1f, GUILayout.Width(68f));
                 GUILayout.Label($"{Mathf.RoundToInt(_freehandSmoothness * 100f)}%", EditorStyles.miniLabel, GUILayout.Width(32f));
                 _freehandSharpCorners = GUILayout.Toggle(_freehandSharpCorners, new GUIContent("Sharp Corners", "Preserve sharp pointed corners instead of rounding wavy curves smoothly"), EditorStyles.toolbarButton, GUILayout.Width(86f));
+            }
+            else if (_toolMode == DrawToolMode.BoxSmooth)
+            {
+                GUILayout.Space(6f);
+                GUILayout.Label(new GUIContent("Strength:", "Local smoothing intensity inside selected box"), EditorStyles.miniLabel, GUILayout.Width(54f));
+                _boxSmoothStrength = GUILayout.HorizontalSlider(_boxSmoothStrength, 0.25f, 1f, GUILayout.Width(60f));
+                GUILayout.Label($"{Mathf.RoundToInt(_boxSmoothStrength * 100f)}%", EditorStyles.miniLabel, GUILayout.Width(32f));
+                if (_hasSmoothBox)
+                {
+                    Color prevBg = GUI.backgroundColor;
+                    GUI.backgroundColor = new Color(0.42f, 0.90f, 0.62f);
+                    if (GUILayout.Button("Smooth Area", EditorStyles.toolbarButton, GUILayout.Width(82f)))
+                    {
+                        SmoothSelectedBoxArea();
+                    }
+                    GUI.backgroundColor = prevBg;
+                    if (GUILayout.Button("Clear", EditorStyles.toolbarButton, GUILayout.Width(44f)))
+                    {
+                        _hasSmoothBox = false;
+                        Repaint();
+                    }
+                }
             }
             else if (_toolMode == DrawToolMode.PolyClick)
             {
@@ -404,14 +469,45 @@ namespace UntangleCat.Editor
 
             if (_level != null)
             {
+                if (_level.freePlacement)
+                {
+                    Color prevBg = GUI.backgroundColor;
+                    if (_showPhoneFrameGuide) GUI.backgroundColor = new Color(0.76f, 0.90f, 1.0f);
+                    _showPhoneFrameGuide = GUILayout.Toggle(
+                        _showPhoneFrameGuide,
+                        new GUIContent("Phone 9:16", "Show exact 9:16 phone viewport, carpet framing, and HUD safe zones"),
+                        EditorStyles.toolbarButton,
+                        GUILayout.Width(76f));
+                    GUI.backgroundColor = prevBg;
+                    GUILayout.Space(4f);
+                }
+
                 bool nextFree = GUILayout.Toggle(_level.freePlacement, _level.freePlacement ? "Free Shape" : "Grid Board", EditorStyles.toolbarButton, GUILayout.Width(82f));
                 if (nextFree != _level.freePlacement)
                 {
                     PushUndoState();
                     _level.freePlacement = nextFree;
-                    if (nextFree && _level.blockRadius <= 0f)
+                    if (nextFree)
                     {
-                        _level.blockRadius = 0.28f;
+                        if (_level.blockRadius <= 0f)
+                        {
+                            _level.blockRadius = 0.28f;
+                        }
+                        if (_level.boardWidth <= 0.01f || _level.boardHeight <= 0.01f)
+                        {
+                            if (_level.strands.Count == 0)
+                            {
+                                _level.boardWidth = DefaultFreeAreaWidth;
+                                _level.boardHeight = DefaultFreeAreaHeight;
+                            }
+                            else
+                            {
+                                float gridW = Mathf.Max(4.0f, (_gridCols - 1) * LevelCatalog.GridStep);
+                                float gridH = Mathf.Max(4.0f, (_gridRows - 1) * LevelCatalog.GridStep);
+                                _level.boardWidth = Mathf.Round(gridW * 10f) * 0.1f;
+                                _level.boardHeight = Mathf.Round(gridH * 10f) * 0.1f;
+                            }
+                        }
                     }
                     MarkModified(recomputeOnly: false);
                 }
@@ -742,6 +838,10 @@ namespace UntangleCat.Editor
                                 }
                             }
                         }
+                        else
+                        {
+                            DrawFreeShapeBoardAndPhoneGuides(localRect, localMatRect, localOrigin, pxPerUnit);
+                        }
 
                         _orderedStrandsCache.Clear();
                         _orderedStrandsCache.AddRange(_level.strands);
@@ -788,7 +888,7 @@ namespace UntangleCat.Editor
                             int remainingIce = BlockingSolver.GetRemainingIceCount(s, currentCleared);
                             bool isFrozen = remainingIce > 0;
                             Color badgeCol = YarnColorPalette.ResolveModifierColor(s.modifierColor);
-                            bool isFree = !isLocked && !isFrozen && !BlockingSolver.IsStrandBlocked(s.id, _level.strands, currentCleared, null, _level.blockRadius, _level.layerBlocking);
+                            bool isFree = !isLocked && !isFrozen && !BlockingSolver.IsStrandBlocked(s.id, _level.strands, currentCleared, null, _level.blockRadius, _level.layerBlocking, _level.upperLayerOnlyBlocking);
                             float radius = Mathf.Clamp(pxPerUnit * 0.25f * Mathf.Lerp(1f, relScale, 0.72f), 7f, 22f);
 
                             DrawCatDisc(s.startPos, pal, localOrigin, pxPerUnit, radius, s.id.ToString(), selected, hovered, isFree, isLocked, isKey, badgeCol, remainingIce);
@@ -847,6 +947,11 @@ namespace UntangleCat.Editor
                         {
                             DrawBlockingIndicators(sel, localOrigin, pxPerUnit);
                         }
+
+                        if (_dragMode == DragMode.DrawSmoothBox || _hasSmoothBox)
+                        {
+                            DrawSmoothBoxOverlay(localOrigin, pxPerUnit);
+                        }
                     }
                     finally
                     {
@@ -864,21 +969,32 @@ namespace UntangleCat.Editor
 
             if (_currentDatabase != null && _level != null)
             {
+                DrawCanvasBoxSmoothFloatingControls(rect, originGui, pxPerUnit);
                 HandleCanvasMouse(rect, originGui, pxPerUnit);
             }
         }
 
         private void DrawStrandCurve(YarnStrandData s, Vector2 center, float pxPerUnit, bool ghosted, bool isPreview = false)
         {
-            int segs = s.HasPath ? Mathf.Clamp(s.path.Length - 1, 22, 180) : 22;
+            int segs = s.HasPath ? Mathf.Clamp(s.path.Length - 1, 22, 720) : 22;
             if (_curvePtsCache.Length != segs + 1)
             {
                 _curvePtsCache = new Vector3[segs + 1];
             }
-            for (int k = 0; k <= segs; k++)
+            if (s.HasPath && s.path.Length - 1 <= 720)
             {
-                float t = (float)k / segs;
-                _curvePtsCache[k] = WorldToGui(BezierUtility.Evaluate(s, t), center, pxPerUnit);
+                for (int k = 0; k < s.path.Length; k++)
+                {
+                    _curvePtsCache[k] = WorldToGui(s.path[k], center, pxPerUnit);
+                }
+            }
+            else
+            {
+                for (int k = 0; k <= segs; k++)
+                {
+                    float t = (float)k / segs;
+                    _curvePtsCache[k] = WorldToGui(BezierUtility.Evaluate(s, t), center, pxPerUnit);
+                }
             }
 
             YarnColorPalette.PaletteEntry pal = YarnColorPalette.Get(s.colorIndex);
@@ -1062,6 +1178,7 @@ namespace UntangleCat.Editor
             {
                 if (other.id == target.id) continue;
                 if (_previewStep > 0 && _previewCleared.Contains(other.id)) continue;
+                if (_level.upperLayerOnlyBlocking && other.layerOrder <= target.layerOrder) continue;
 
                 float d1 = BezierUtility.DistancePointToPolyline(other.startPos, _blockingPolyCache);
                 float d2 = BezierUtility.DistancePointToPolyline(other.endPos, _blockingPolyCache);
@@ -1094,11 +1211,21 @@ namespace UntangleCat.Editor
                 _legendStyle = new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.MiddleCenter };
             }
 
-            Rect pill = new Rect(rect.x + 10f, rect.y + 8f, 310f, 24f);
+            Rect pill = new Rect(rect.x + 10f, rect.y + 8f, 348f, 24f);
             EditorGUI.DrawRect(pill, new Color(0.12f, 0.10f, 0.09f, 0.78f));
             _legendStyle.normal.textColor = _isSolvable ? new Color(0.55f, 0.98f, 0.62f) : new Color(1f, 0.45f, 0.45f);
-            string shapeTag = _level.freePlacement ? "Free Shape" : $"Grid {_gridCols}×{_gridRows}";
+            string shapeTag;
+            if (_level.freePlacement)
+            {
+                bool hasFixedArea = _level.boardWidth > 0.01f && _level.boardHeight > 0.01f;
+                shapeTag = hasFixedArea ? $"Free {_level.boardWidth:0.#}×{_level.boardHeight:0.#}" : "Free (Auto)";
+            }
+            else
+            {
+                shapeTag = $"Grid {_gridCols}×{_gridRows}";
+            }
             if (_level.layerBlocking) shapeTag += " • LayerBlk";
+            if (_level.upperLayerOnlyBlocking) shapeTag += " • TopZ";
             string msg = _isSolvable
                 ? $"SOLVABLE  |  {shapeTag}  |  Free: {_level.strands.Count - _blockedAtStart.Count}/{_level.strands.Count}"
                 : $"DEADLOCK  |  {_level.strands.Count - _solveOrder.Count} strands stuck";
@@ -1108,7 +1235,7 @@ namespace UntangleCat.Editor
             {
                 YarnColorPalette.PaletteEntry pal = YarnColorPalette.Get(hov.colorIndex);
                 string colorName = GetPaletteDisplayName(pal, hov.colorIndex);
-                BlockingSolver.IsStrandBlocked(hov.id, _level.strands, _emptyCleared, _hoverBlockersCache, _level.blockRadius, _level.layerBlocking);
+                BlockingSolver.IsStrandBlocked(hov.id, _level.strands, _emptyCleared, _hoverBlockersCache, _level.blockRadius, _level.layerBlocking, _level.upperLayerOnlyBlocking);
                 string modTag = hov.IsKeyModifier
                     ? $"Key ({(string.IsNullOrEmpty(hov.modifierColor) ? "link" : hov.modifierColor)} → #{hov.UnlockTargetId})  •  "
                     : string.Empty;
@@ -1350,6 +1477,15 @@ namespace UntangleCat.Editor
                     return;
                 }
 
+                if (_toolMode == DrawToolMode.BoxSmooth)
+                {
+                    _smoothBoxDragStartWorld = cursorWorld;
+                    _dragCursorWorld = cursorWorld;
+                    _dragMode = DragMode.DrawSmoothBox;
+                    e.Use();
+                    return;
+                }
+
                 if (_toolMode == DrawToolMode.SelectEdit && _selectedStrandId >= 0 && TryFindStrandIndex(_selectedStrandId, out int selIdx))
                 {
                     YarnStrandData sel = _level.strands[selIdx];
@@ -1459,6 +1595,11 @@ namespace UntangleCat.Editor
                     }
                     e.Use();
                 }
+                else if (_dragMode == DragMode.DrawSmoothBox)
+                {
+                    _dragCursorWorld = cursorWorld;
+                    e.Use();
+                }
                 else if (_dragMode == DragMode.DrawFreehand)
                 {
                     if (_activeDrawPoints.Count == 0 || Vector2.Distance(_activeDrawPoints[_activeDrawPoints.Count - 1], cursorWorld) >= 0.03f)
@@ -1553,6 +1694,10 @@ namespace UntangleCat.Editor
                 {
                     FinishFreehandStrand(cursorWorld);
                 }
+                else if (_dragMode == DragMode.DrawSmoothBox)
+                {
+                    FinishSmoothBoxDrag(center, pxPerUnit);
+                }
                 else if (_pendingDragUndo != null)
                 {
                     CommitUndoSnapshot(_pendingDragUndo);
@@ -1615,9 +1760,9 @@ namespace UntangleCat.Editor
                 EditorGUILayout.HelpBox(
                     "• Select (1/V): Drag Cats, Bezier Handle, or Poly Vertices\n" +
                     "• Poly Edit: Shift+Click line to add point • Alt+Click dot to delete\n" +
-                    "• Curve (2) / Poly Points (3) / Freehand (4): Draw new strands\n" +
-                    "• Poly Points: Double-click, Enter, or Right-Click to finish\n" +
-                    "• Esc: Cancel draw/drag • Del: Delete strand",
+                    "• Curve (2) / Poly (3) / Freehand (4): Draw new strands\n" +
+                    "• Box Smooth (5/B): Drag square over kinks -> Smooth Area\n" +
+                    "• Esc: Cancel/clear box • Del: Delete strand",
                     MessageType.None);
             }
 
@@ -1629,6 +1774,9 @@ namespace UntangleCat.Editor
             int newCols = _gridCols;
             int newRows = _gridRows;
             float newBlockRadius = _level.blockRadius;
+            float newBoardWidth = _level.boardWidth;
+            float newBoardHeight = _level.boardHeight;
+            bool hasFixedArea = _level.freePlacement && _level.boardWidth > 0.01f && _level.boardHeight > 0.01f;
             if (!_level.freePlacement)
             {
                 newCols = EditorGUILayout.IntSlider("Grid Dots X", _gridCols, 3, 25);
@@ -1637,12 +1785,20 @@ namespace UntangleCat.Editor
             else
             {
                 newBlockRadius = EditorGUILayout.Slider("Block Radius (0=0.48)", _level.blockRadius, 0f, 0.80f);
+                if (hasFixedArea)
+                {
+                    newBoardWidth = Mathf.Round(EditorGUILayout.Slider(new GUIContent("Area Width", "Fixed Free-Shape playable width (carpet adds padding around it)"), _level.boardWidth, 2.4f, 9.0f) * 20f) * 0.05f;
+                    newBoardHeight = Mathf.Round(EditorGUILayout.Slider(new GUIContent("Area Height", "Fixed Free-Shape playable height (carpet adds padding around it)"), _level.boardHeight, 2.4f, 11.0f) * 20f) * 0.05f;
+                }
             }
             float defaultCatScale = _gameSettings != null ? _gameSettings.catBaseScale : 0.78f;
             float newCatScale = Mathf.Max(0f, EditorGUILayout.FloatField($"Cat Scale (0 = {defaultCatScale:0.00})", _level.nodeScale));
             bool newLayerBlocking = EditorGUILayout.Toggle(
                 new GUIContent("Layer Crossing Blocks", "Dual Blocking (v4): a higher-layer yarn crossing over a lower yarn also blocks it."),
                 _level.layerBlocking);
+            bool newUpperOnly = EditorGUILayout.Toggle(
+                new GUIContent("Upper Layers Only", "Pro z-order rule: lower-layer cats never block higher-layer yarns."),
+                _level.upperLayerOnlyBlocking);
             if (EditorGUI.EndChangeCheck())
             {
                 PushUndoState();
@@ -1653,11 +1809,19 @@ namespace UntangleCat.Editor
                 _level.gridCols = newCols;
                 _level.gridRows = newRows;
                 _level.blockRadius = newBlockRadius;
+                _level.boardWidth = newBoardWidth;
+                _level.boardHeight = newBoardHeight;
                 _level.nodeScale = newCatScale;
                 _level.layerBlocking = newLayerBlocking;
+                _level.upperLayerOnlyBlocking = newUpperOnly;
                 _dirty = true;
                 _gamePreviewDirty = true;
                 RecomputeValidation();
+            }
+
+            if (_level.freePlacement)
+            {
+                DrawFreeShapeCarpetControls();
             }
 
             if (!_level.freePlacement)
@@ -1828,9 +1992,38 @@ namespace UntangleCat.Editor
                         else SimplifyStrandPath(selIdx, 0.14f);
                     }
                     GUI.enabled = sel.path.Length >= 3;
-                    if (GUILayout.Button("Smooth")) SmoothStrandPath(selIdx);
+                    if (GUILayout.Button("Smooth Full")) SmoothStrandPath(selIdx);
                     GUI.enabled = true;
                     if (GUILayout.Button("To Curve")) ConvertPolyToBezier(selIdx);
+                    EditorGUILayout.EndHorizontal();
+
+                    GUILayout.Space(3f);
+                    EditorGUILayout.BeginHorizontal();
+                    Color prevBoxBg = GUI.backgroundColor;
+                    if (_toolMode == DrawToolMode.BoxSmooth) GUI.backgroundColor = new Color(0.55f, 0.90f, 1.0f);
+                    if (GUILayout.Button(new GUIContent(_hasSmoothBox ? "Redraw Box (B)" : "Box Select Area (B)", "Draw a screenshot-style rectangle over any kinked area on canvas")))
+                    {
+                        SetDrawToolMode(DrawToolMode.BoxSmooth);
+                    }
+                    GUI.backgroundColor = prevBoxBg;
+
+                    int boxPts = _hasSmoothBox ? CountVerticesInBoxForStrand(sel, _smoothBoxWorldMin, _smoothBoxWorldMax) : 0;
+                    GUI.enabled = _hasSmoothBox && boxPts > 0;
+                    Color prevSmoothBg = GUI.backgroundColor;
+                    if (GUI.enabled) GUI.backgroundColor = new Color(0.45f, 0.92f, 0.62f);
+                    if (GUILayout.Button(boxPts > 0 ? $"Smooth Area ({boxPts})" : "Smooth Area"))
+                    {
+                        SmoothSelectedBoxArea();
+                    }
+                    GUI.backgroundColor = prevSmoothBg;
+
+                    GUI.enabled = _hasSmoothBox;
+                    if (GUILayout.Button("X", GUILayout.Width(22f)))
+                    {
+                        _hasSmoothBox = false;
+                        Repaint();
+                    }
+                    GUI.enabled = true;
                     EditorGUILayout.EndHorizontal();
                 }
                 else
@@ -1886,6 +2079,7 @@ namespace UntangleCat.Editor
                     PushUndoState();
                     _level.strands.Clear();
                     _selectedStrandId = -1;
+                    _hasSmoothBox = false;
                     MarkModified(recomputeOnly: false);
                 }
             }
@@ -2230,6 +2424,7 @@ namespace UntangleCat.Editor
             _dragPathVertexIndex = -1;
             _activeDrawPoints.Clear();
             _hasLockedDragBounds = false;
+            _hasSmoothBox = false;
             _dirty = false;
             _previewStep = 0;
 
@@ -2626,9 +2821,7 @@ namespace UntangleCat.Editor
 
             if (_level.freePlacement)
             {
-                _lockedDragBounds = _level.strands.Count > 0
-                    ? ComputeLevelWorldBounds(_level)
-                    : new Bounds(Vector3.zero, new Vector3(4.3f, 5.9f, 0f));
+                _lockedDragBounds = ComputeLevelWorldBounds(_level);
                 _hasLockedDragBounds = true;
             }
             else
@@ -2858,6 +3051,262 @@ namespace UntangleCat.Editor
             s.controlPos = s.path[s.path.Length / 2];
             _level.strands[strandIdx] = s;
             MarkModified(recomputeOnly: false);
+        }
+
+        private void SmoothSelectedBoxArea()
+        {
+            if (!_hasSmoothBox || _level == null) return;
+            if (_selectedStrandId < 0 || !TryFindStrandIndex(_selectedStrandId, out int idx))
+            {
+                int bestId = FindBestStrandInBox(_smoothBoxWorldMin, _smoothBoxWorldMax, out _);
+                if (bestId < 0 || !TryFindStrandIndex(bestId, out idx))
+                {
+                    ShowNotification(new GUIContent("No curve points found inside selection box."));
+                    return;
+                }
+                SelectStrand(bestId);
+            }
+
+            YarnStrandData s = _level.strands[idx];
+            if (!s.HasPath || s.path.Length < 3)
+            {
+                ShowNotification(new GUIContent("Selected strand is already a simple smooth Bezier curve."));
+                return;
+            }
+
+            Vector2[] patched = FreehandCurveUtility.SmoothPathInBox(
+                s.path,
+                _smoothBoxWorldMin,
+                _smoothBoxWorldMax,
+                _boxSmoothStrength,
+                out int hitPts,
+                out int spans);
+            if (hitPts == 0 || spans == 0 || patched == null || patched.Length < 2)
+            {
+                ShowNotification(new GUIContent("Box didn't catch enough curve segments — draw slightly wider around the bend."));
+                return;
+            }
+
+            PushUndoState();
+            s.path = patched;
+            s.controlPos = s.path[s.path.Length / 2];
+            _level.strands[idx] = s;
+            MarkModified(recomputeOnly: false);
+        }
+
+        private void FinishSmoothBoxDrag(Vector2 center, float pxPerUnit)
+        {
+            Vector2 pA = _smoothBoxDragStartWorld;
+            Vector2 pB = _dragCursorWorld;
+            Vector2 wMin = new Vector2(Mathf.Min(pA.x, pB.x), Mathf.Min(pA.y, pB.y));
+            Vector2 wMax = new Vector2(Mathf.Max(pA.x, pB.x), Mathf.Max(pA.y, pB.y));
+
+            Vector2 gA = WorldToGui(wMin, center, pxPerUnit);
+            Vector2 gB = WorldToGui(wMax, center, pxPerUnit);
+            if (Mathf.Abs(gB.x - gA.x) < 10f && Mathf.Abs(gB.y - gA.y) < 10f)
+            {
+                _hasSmoothBox = false;
+                return;
+            }
+
+            _smoothBoxWorldMin = wMin;
+            _smoothBoxWorldMax = wMax;
+            _hasSmoothBox = true;
+
+            int bestId = -1;
+            int currentHits = 0;
+            if (_selectedStrandId >= 0 && TryFindStrand(_selectedStrandId, out YarnStrandData cur) && cur.HasPath)
+            {
+                currentHits = CountVerticesInBoxForStrand(cur, wMin, wMax);
+                if (currentHits > 0) bestId = cur.id;
+            }
+
+            if (bestId < 0)
+            {
+                bestId = FindBestStrandInBox(wMin, wMax, out currentHits);
+                if (bestId >= 0) SelectStrand(bestId);
+            }
+
+            if (bestId < 0 || currentHits == 0)
+            {
+                _hasSmoothBox = false;
+                ShowNotification(new GUIContent("No curve points inside box — drag a square over any kink/loop."));
+            }
+        }
+
+        private int FindBestStrandInBox(Vector2 boxMin, Vector2 boxMax, out int maxHits)
+        {
+            maxHits = 0;
+            int bestId = -1;
+            if (_level == null || _level.strands == null) return -1;
+
+            for (int i = 0; i < _level.strands.Count; i++)
+            {
+                YarnStrandData s = _level.strands[i];
+                if (!s.HasPath) continue;
+                int hits = CountVerticesInBoxForStrand(s, boxMin, boxMax);
+                if (hits > maxHits)
+                {
+                    maxHits = hits;
+                    bestId = s.id;
+                }
+            }
+            return bestId;
+        }
+
+        private int CountVerticesInBoxForStrand(in YarnStrandData s, Vector2 boxMin, Vector2 boxMax)
+        {
+            if (!s.HasPath) return 0;
+            if (_boxMaskCache.Length < s.path.Length)
+            {
+                _boxMaskCache = new bool[Mathf.NextPowerOfTwo(s.path.Length)];
+            }
+            return FreehandCurveUtility.CollectVerticesInBox(s.path, boxMin, boxMax, _boxMaskCache);
+        }
+
+        private bool TryGetActiveSmoothBoxWorld(out Vector2 wMin, out Vector2 wMax)
+        {
+            if (_dragMode == DragMode.DrawSmoothBox)
+            {
+                wMin = new Vector2(Mathf.Min(_smoothBoxDragStartWorld.x, _dragCursorWorld.x), Mathf.Min(_smoothBoxDragStartWorld.y, _dragCursorWorld.y));
+                wMax = new Vector2(Mathf.Max(_smoothBoxDragStartWorld.x, _dragCursorWorld.x), Mathf.Max(_smoothBoxDragStartWorld.y, _dragCursorWorld.y));
+                return true;
+            }
+            if (_hasSmoothBox)
+            {
+                wMin = _smoothBoxWorldMin;
+                wMax = _smoothBoxWorldMax;
+                return true;
+            }
+            wMin = Vector2.zero;
+            wMax = Vector2.zero;
+            return false;
+        }
+
+        private void DrawSmoothBoxOverlay(Vector2 localOrigin, float pxPerUnit)
+        {
+            if (!TryGetActiveSmoothBoxWorld(out Vector2 wMin, out Vector2 wMax)) return;
+
+            // 1. Highlight captured curve spans in cyan so user sees exact region that will be smoothed
+            YarnStrandData targetStrand = default;
+            bool hasTarget = false;
+            if (_selectedStrandId >= 0 && TryFindStrand(_selectedStrandId, out targetStrand) && targetStrand.HasPath &&
+                CountVerticesInBoxForStrand(targetStrand, wMin, wMax) > 0)
+            {
+                hasTarget = true;
+            }
+            else if (_dragMode == DragMode.DrawSmoothBox)
+            {
+                int candId = FindBestStrandInBox(wMin, wMax, out int hits);
+                if (candId >= 0 && hits > 0 && TryFindStrand(candId, out targetStrand))
+                {
+                    hasTarget = true;
+                }
+            }
+
+            if (hasTarget && targetStrand.HasPath)
+            {
+                int hits = CountVerticesInBoxForStrand(targetStrand, wMin, wMax);
+                if (hits > 0)
+                {
+                    Handles.color = new Color(0.15f, 0.88f, 1.0f, 0.92f);
+                    Vector2[] pts = targetStrand.path;
+                    for (int i = 0; i < pts.Length - 1; i++)
+                    {
+                        if (_boxMaskCache[i] || _boxMaskCache[i + 1])
+                        {
+                            Vector2 g0 = WorldToGui(pts[i], localOrigin, pxPerUnit);
+                            Vector2 g1 = WorldToGui(pts[i + 1], localOrigin, pxPerUnit);
+                            Handles.DrawAAPolyLine(Mathf.Clamp(pxPerUnit * 0.24f, 6f, 14f), g0, g1);
+                        }
+                    }
+
+                    for (int i = 0; i < pts.Length; i++)
+                    {
+                        if (_boxMaskCache[i])
+                        {
+                            Vector2 g = WorldToGui(pts[i], localOrigin, pxPerUnit);
+                            Handles.color = Color.white;
+                            Handles.DrawSolidDisc(g, Vector3.forward, 3.6f);
+                            Handles.color = new Color(0.05f, 0.68f, 0.95f);
+                            Handles.DrawSolidDisc(g, Vector3.forward, 2.3f);
+                        }
+                    }
+                }
+            }
+
+            // 2. Screenshot-style marquee selection box
+            Vector2 topLeft = WorldToGui(new Vector2(wMin.x, wMax.y), localOrigin, pxPerUnit);
+            Vector2 botRight = WorldToGui(new Vector2(wMax.x, wMin.y), localOrigin, pxPerUnit);
+            Rect boxGui = new Rect(topLeft.x, topLeft.y, Mathf.Max(2f, botRight.x - topLeft.x), Mathf.Max(2f, botRight.y - topLeft.y));
+
+            Handles.DrawSolidRectangleWithOutline(boxGui, new Color(0.15f, 0.72f, 1.0f, 0.11f), new Color(0.22f, 0.86f, 1.0f, 0.95f));
+            Handles.color = Color.white;
+            DrawDottedRect(boxGui, 4f);
+
+            // Corner handles for crisp screenshot look
+            DrawMarqueeCornerDot(new Vector2(boxGui.xMin, boxGui.yMin));
+            DrawMarqueeCornerDot(new Vector2(boxGui.xMax, boxGui.yMin));
+            DrawMarqueeCornerDot(new Vector2(boxGui.xMin, boxGui.yMax));
+            DrawMarqueeCornerDot(new Vector2(boxGui.xMax, boxGui.yMax));
+        }
+
+        private static void DrawMarqueeCornerDot(Vector2 pos)
+        {
+            Handles.color = Color.white;
+            Handles.DrawSolidDisc(pos, Vector3.forward, 4.2f);
+            Handles.color = new Color(0.12f, 0.68f, 0.98f);
+            Handles.DrawSolidDisc(pos, Vector3.forward, 2.6f);
+        }
+
+        private void DrawCanvasBoxSmoothFloatingControls(Rect canvasRect, Vector2 originGui, float pxPerUnit)
+        {
+            if (!_hasSmoothBox || _dragMode == DragMode.DrawSmoothBox) return;
+
+            int hitPts = 0;
+            if (_selectedStrandId >= 0 && TryFindStrand(_selectedStrandId, out YarnStrandData sel) && sel.HasPath)
+            {
+                hitPts = CountVerticesInBoxForStrand(sel, _smoothBoxWorldMin, _smoothBoxWorldMax);
+            }
+
+            Vector2 topLeft = WorldToGui(new Vector2(_smoothBoxWorldMin.x, _smoothBoxWorldMax.y), originGui, pxPerUnit);
+            Vector2 botRight = WorldToGui(new Vector2(_smoothBoxWorldMax.x, _smoothBoxWorldMin.y), originGui, pxPerUnit);
+
+            const float pillW = 204f;
+            const float pillH = 26f;
+            float pillX = Mathf.Clamp((topLeft.x + botRight.x) * 0.5f - pillW * 0.5f, canvasRect.x + 8f, canvasRect.xMax - pillW - 8f);
+            float preferBelow = botRight.y + 8f;
+            float preferAbove = topLeft.y - pillH - 8f;
+            float pillY = preferBelow + pillH <= canvasRect.yMax - 8f
+                ? preferBelow
+                : Mathf.Max(canvasRect.y + 38f, preferAbove);
+
+            Rect pillRect = new Rect(pillX, pillY, pillW, pillH);
+            if (Event.current.type == EventType.Repaint)
+            {
+                EditorGUI.DrawRect(pillRect, new Color(0.10f, 0.12f, 0.15f, 0.90f));
+            }
+
+            Color prevColor = GUI.color;
+            GUI.color = Color.white;
+            GUI.Label(new Rect(pillRect.x + 6f, pillRect.y + 4f, 52f, 18f), $"{hitPts} pts", EditorStyles.whiteMiniLabel);
+            GUI.color = prevColor;
+
+            Color prevBg = GUI.backgroundColor;
+            GUI.enabled = hitPts > 0;
+            GUI.backgroundColor = new Color(0.45f, 0.94f, 0.64f);
+            if (GUI.Button(new Rect(pillRect.x + 56f, pillRect.y + 3f, 94f, 20f), "Smooth Area", EditorStyles.miniButton))
+            {
+                SmoothSelectedBoxArea();
+            }
+            GUI.enabled = true;
+            GUI.backgroundColor = prevBg;
+
+            if (GUI.Button(new Rect(pillRect.x + 154f, pillRect.y + 3f, 44f, 20f), "Clear", EditorStyles.miniButton))
+            {
+                _hasSmoothBox = false;
+                Repaint();
+            }
         }
 
         private void ConvertBezierToPoly(int strandIdx, int pointCount)
@@ -3179,7 +3628,7 @@ namespace UntangleCat.Editor
 
             foreach (YarnStrandData s in _level.strands)
             {
-                if (BlockingSolver.IsStrandBlocked(s.id, _level.strands, _emptyCleared, null, _level.blockRadius, _level.layerBlocking))
+                if (BlockingSolver.IsStrandBlocked(s.id, _level.strands, _emptyCleared, null, _level.blockRadius, _level.layerBlocking, _level.upperLayerOnlyBlocking))
                 {
                     _blockedAtStart.Add(s.id);
                 }
@@ -3195,7 +3644,7 @@ namespace UntangleCat.Editor
             _crossingStrandsCache.Clear();
             if (_level != null && _selectedStrandId >= 0)
             {
-                BlockingSolver.IsStrandBlocked(_selectedStrandId, _level.strands, _emptyCleared, _selectedBlockersCache, _level.blockRadius, _level.layerBlocking);
+                BlockingSolver.IsStrandBlocked(_selectedStrandId, _level.strands, _emptyCleared, _selectedBlockersCache, _level.blockRadius, _level.layerBlocking, _level.upperLayerOnlyBlocking);
                 if (TryFindStrand(_selectedStrandId, out YarnStrandData sel))
                 {
                     RefreshCrossingListFor(sel, _crossingStrandsCache);
@@ -3292,46 +3741,304 @@ namespace UntangleCat.Editor
             return false;
         }
 
-        private void ComputeCanvasLayout(Rect rect, out Vector2 originGui, out float pxPerUnit, out Rect matRect)
+        private void GetMatPadding(out float padX, out float padY)
         {
-            Vector2 worldCenter = Vector2.zero;
-            float matHalfUnitsW;
-            float matHalfUnitsH;
+            padX = _gameSettings != null ? _gameSettings.matPadding.x : 1.65f;
+            padY = _gameSettings != null ? _gameSettings.matPadding.y : 1.65f;
+        }
 
+        private Bounds GetActiveEditorBoardBounds()
+        {
             if (_dragMode != DragMode.None && _hasLockedDragBounds)
             {
-                worldCenter = new Vector2(_lockedDragBounds.center.x, _lockedDragBounds.center.y);
-                matHalfUnitsW = _lockedDragBounds.extents.x + 0.65f;
-                matHalfUnitsH = _lockedDragBounds.extents.y + 0.65f;
+                return _lockedDragBounds;
             }
-            else if (_level != null && _level.freePlacement && _level.strands.Count > 0)
+            if (_level != null && _level.freePlacement)
             {
-                Bounds b = ComputeLevelWorldBounds(_level);
-                worldCenter = new Vector2(b.center.x, b.center.y);
-                matHalfUnitsW = b.extents.x + 0.65f;
-                matHalfUnitsH = b.extents.y + 0.65f;
-            }
-            else if (_level != null && _level.freePlacement)
-            {
-                matHalfUnitsW = 2.8f;
-                matHalfUnitsH = 3.6f;
-            }
-            else
-            {
-                float gridHalfW = ((_gridCols - 1) * 0.5f) * LevelCatalog.GridStep;
-                float gridHalfH = ((_gridRows - 1) * 0.5f) * LevelCatalog.GridStep;
-                if (_level != null && _level.strands.Count > 0)
-                {
-                    Bounds b = ComputeLevelWorldBounds(_level);
-                    gridHalfW = Mathf.Max(gridHalfW, Mathf.Max(Mathf.Abs(b.min.x), Mathf.Abs(b.max.x)));
-                    gridHalfH = Mathf.Max(gridHalfH, Mathf.Max(Mathf.Abs(b.min.y), Mathf.Abs(b.max.y)));
-                }
-                matHalfUnitsW = gridHalfW + 0.65f;
-                matHalfUnitsH = gridHalfH + 0.65f;
+                return ComputeLevelWorldBounds(_level);
             }
 
-            matHalfUnitsW = Mathf.Max(2.2f, matHalfUnitsW);
-            matHalfUnitsH = Mathf.Max(2.2f, matHalfUnitsH);
+            float gridHalfW = ((_gridCols - 1) * 0.5f) * LevelCatalog.GridStep;
+            float gridHalfH = ((_gridRows - 1) * 0.5f) * LevelCatalog.GridStep;
+            if (_level != null && _level.strands.Count > 0)
+            {
+                Bounds b = ComputeLevelWorldBounds(_level);
+                gridHalfW = Mathf.Max(gridHalfW, Mathf.Max(Mathf.Abs(b.min.x), Mathf.Abs(b.max.x)));
+                gridHalfH = Mathf.Max(gridHalfH, Mathf.Max(Mathf.Abs(b.min.y), Mathf.Abs(b.max.y)));
+            }
+            return new Bounds(Vector3.zero, new Vector3(gridHalfW * 2f, gridHalfH * 2f, 0f));
+        }
+
+        private void ComputePhoneCameraFrame(
+            Bounds boardBounds,
+            out Vector2 camCenter,
+            out float orthoSize,
+            out float aspect,
+            out float zoomRatio)
+        {
+            const float ReferenceHalfWidth = 3.55f;
+            const float ReferenceHalfHeight = 4.60f;
+            const float padX = 1.35f;
+            const float padY = 2.02f;
+
+            aspect = PhoneAspectRatio;
+            float halfW = boardBounds.extents.x + padX;
+            float halfH = boardBounds.extents.y + padY;
+            float constantOrtho = Mathf.Max(ReferenceHalfHeight, ReferenceHalfWidth / aspect);
+            float fullFitOrtho = Mathf.Max(constantOrtho, Mathf.Max(halfH, halfW / aspect));
+            bool fitBoard = _gamePreviewEnabled
+                ? _gamePreviewFitBoard
+                : (_gameSettings == null || _gameSettings.fitBoardToScreen);
+
+            orthoSize = fitBoard ? fullFitOrtho : constantOrtho;
+            zoomRatio = constantOrtho / Mathf.Max(0.01f, orthoSize);
+            camCenter = new Vector2(boardBounds.center.x, boardBounds.center.y - 0.12f);
+        }
+
+        private void DrawFreeShapeCarpetControls()
+        {
+            GUILayout.Space(4f);
+            EditorGUILayout.LabelField("Carpet & Phone 9:16 Area", EditorStyles.miniBoldLabel);
+
+            bool isAuto = _level.boardWidth <= 0.01f || _level.boardHeight <= 0.01f;
+            EditorGUILayout.BeginHorizontal();
+            DrawFreeAreaPresetButton("Small", 3.8f, 5.2f, !isAuto && Mathf.Abs(_level.boardWidth - 3.8f) < 0.06f && Mathf.Abs(_level.boardHeight - 5.2f) < 0.06f, EditorStyles.miniButtonLeft);
+            DrawFreeAreaPresetButton("Phone", DefaultFreeAreaWidth, DefaultFreeAreaHeight, !isAuto && Mathf.Abs(_level.boardWidth - DefaultFreeAreaWidth) < 0.06f && Mathf.Abs(_level.boardHeight - DefaultFreeAreaHeight) < 0.06f, EditorStyles.miniButtonMid);
+            DrawFreeAreaPresetButton("Tall", 5.2f, 8.2f, !isAuto && Mathf.Abs(_level.boardWidth - 5.2f) < 0.06f && Mathf.Abs(_level.boardHeight - 8.2f) < 0.06f, EditorStyles.miniButtonMid);
+            DrawFreeAreaPresetButton("Auto Fit", 0f, 0f, isAuto, EditorStyles.miniButtonRight);
+            EditorGUILayout.EndHorizontal();
+
+            if (isAuto)
+            {
+                EditorGUILayout.LabelField("Mode: Auto Fit (carpet wraps strands tightly; empty = 4.8×6.8)", EditorStyles.miniLabel);
+            }
+
+            Bounds boardBounds = ComputeLevelWorldBounds(_level);
+            GetMatPadding(out float padX, out float padY);
+            float matW = Mathf.Max(4.80f, boardBounds.size.x + padX);
+            float matH = Mathf.Max(3.55f, boardBounds.size.y + padY);
+            ComputePhoneCameraFrame(boardBounds, out Vector2 phoneCenter, out float phoneOrtho, out float phoneAspect, out float zoomRatio);
+            float phoneW = phoneOrtho * phoneAspect * 2f;
+            float phoneH = phoneOrtho * 2f;
+
+            bool exceedsFixed = !isAuto && (boardBounds.size.x > _level.boardWidth + 0.05f || boardBounds.size.y > _level.boardHeight + 0.05f);
+            bool fitsScreen = matW <= phoneW + 0.05f && matH <= phoneH + 0.05f;
+            string statusLine = $"Carpet: {matW:0.0}×{matH:0.0}  •  Phone 9:16: {Mathf.RoundToInt(zoomRatio * 100f)}%{(fitsScreen ? " (fits)" : " (CROPPED)")}";
+            EditorGUILayout.LabelField(statusLine, EditorStyles.miniLabel);
+            if (exceedsFixed)
+            {
+                EditorGUILayout.HelpBox($"Strands ({boardBounds.size.x:0.0}×{boardBounds.size.y:0.0}) go beyond {_level.boardWidth:0.0}×{_level.boardHeight:0.0}, so carpet expanded to keep them inside.", MessageType.Info);
+            }
+
+            if (_level.strands.Count > 0)
+            {
+                EditorGUILayout.BeginHorizontal();
+                if (GUILayout.Button("Center Drawing", EditorStyles.miniButtonLeft, GUILayout.Height(20f)))
+                {
+                    CenterFreeShapeStrands();
+                }
+                if (GUILayout.Button("Match Area to Drawing", EditorStyles.miniButtonRight, GUILayout.Height(20f)))
+                {
+                    MatchAreaToStrands();
+                }
+                EditorGUILayout.EndHorizontal();
+            }
+        }
+
+        private void DrawFreeAreaPresetButton(string label, float w, float h, bool active, GUIStyle style)
+        {
+            Color prev = GUI.backgroundColor;
+            if (active) GUI.backgroundColor = new Color(0.68f, 0.90f, 1.0f);
+            if (GUILayout.Button(label, style, GUILayout.Height(20f)))
+            {
+                if (Mathf.Abs(_level.boardWidth - w) > 0.01f || Mathf.Abs(_level.boardHeight - h) > 0.01f)
+                {
+                    PushUndoState();
+                    _level.boardWidth = w;
+                    _level.boardHeight = h;
+                    MarkModified(recomputeOnly: false);
+                }
+            }
+            GUI.backgroundColor = prev;
+        }
+
+        private void CenterFreeShapeStrands()
+        {
+            if (_level == null || _level.strands == null || _level.strands.Count == 0) return;
+            BezierUtility.ComputeBoardExtents(
+                _level,
+                out Vector2 strandCenter,
+                out _,
+                LevelCatalog.GridStep,
+                DefaultFreeAreaWidth,
+                DefaultFreeAreaHeight,
+                includeFixedFrame: false);
+
+            if (strandCenter.sqrMagnitude < 1e-6f) return;
+
+            PushUndoState();
+            for (int i = 0; i < _level.strands.Count; i++)
+            {
+                YarnStrandData s = _level.strands[i];
+                s.startPos -= strandCenter;
+                s.controlPos -= strandCenter;
+                s.endPos -= strandCenter;
+                if (s.path != null)
+                {
+                    for (int p = 0; p < s.path.Length; p++)
+                    {
+                        s.path[p] -= strandCenter;
+                    }
+                }
+                _level.strands[i] = s;
+            }
+            MarkModified(recomputeOnly: false);
+        }
+
+        private void MatchAreaToStrands()
+        {
+            if (_level == null || _level.strands == null || _level.strands.Count == 0) return;
+            CenterFreeShapeStrands();
+            BezierUtility.ComputeBoardExtents(
+                _level,
+                out _,
+                out Vector2 size,
+                LevelCatalog.GridStep,
+                DefaultFreeAreaWidth,
+                DefaultFreeAreaHeight,
+                includeFixedFrame: false);
+
+            PushUndoState();
+            _level.boardWidth = Mathf.Clamp(Mathf.Round(size.x * 10f) * 0.1f, 2.4f, 9.0f);
+            _level.boardHeight = Mathf.Clamp(Mathf.Round(size.y * 10f) * 0.1f, 2.4f, 11.0f);
+            MarkModified(recomputeOnly: false);
+        }
+
+        private void DrawFreeShapeBoardAndPhoneGuides(Rect localCanvasRect, Rect localMatRect, Vector2 localOrigin, float pxPerUnit)
+        {
+            if (_guideLabelStyle == null)
+            {
+                _guideLabelStyle = new GUIStyle(EditorStyles.miniLabel)
+                {
+                    fontSize = 10,
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleLeft
+                };
+            }
+
+            // Subtle stitched inner mat border like runtime knitted carpet
+            float stitchInset = Mathf.Clamp(0.14f * pxPerUnit, 5f, 12f);
+            Rect stitchRect = new Rect(
+                localMatRect.x + stitchInset,
+                localMatRect.y + stitchInset,
+                Mathf.Max(4f, localMatRect.width - stitchInset * 2f),
+                Mathf.Max(4f, localMatRect.height - stitchInset * 2f));
+            Handles.color = new Color(0.74f, 0.65f, 0.54f, 0.55f);
+            DrawDottedRect(stitchRect, 4f);
+
+            // Inner chosen Playable Area box (boardWidth x boardHeight)
+            if (_level.boardWidth > 0.01f && _level.boardHeight > 0.01f)
+            {
+                float hw = _level.boardWidth * 0.5f;
+                float hh = _level.boardHeight * 0.5f;
+                Vector2 areaTopLeft = WorldToGui(new Vector2(-hw, hh), localOrigin, pxPerUnit);
+                Rect areaRect = new Rect(areaTopLeft.x, areaTopLeft.y, _level.boardWidth * pxPerUnit, _level.boardHeight * pxPerUnit);
+                Handles.color = new Color(0.45f, 0.62f, 0.78f, 0.60f);
+                DrawDottedRect(areaRect, 4f);
+
+                _guideLabelStyle.normal.textColor = new Color(0.32f, 0.50f, 0.68f, 0.85f);
+                GUI.Label(new Rect(areaRect.x + 6f, areaRect.y + 3f, 140f, 16f), $"Area {_level.boardWidth:0.#}×{_level.boardHeight:0.#}", _guideLabelStyle);
+            }
+
+            // Exact 9:16 Phone viewport & HUD safe zones
+            if (_showPhoneFrameGuide)
+            {
+                Bounds boardBounds = GetActiveEditorBoardBounds();
+                ComputePhoneCameraFrame(boardBounds, out Vector2 phoneCenter, out float phoneOrtho, out float phoneAspect, out float zoomRatio);
+                float phoneHalfW = phoneOrtho * phoneAspect;
+                float phoneHalfH = phoneOrtho;
+
+                Vector2 phoneTopLeft = WorldToGui(new Vector2(phoneCenter.x - phoneHalfW, phoneCenter.y + phoneHalfH), localOrigin, pxPerUnit);
+                Rect phoneRect = new Rect(
+                    phoneTopLeft.x,
+                    phoneTopLeft.y,
+                    phoneHalfW * 2f * pxPerUnit,
+                    phoneHalfH * 2f * pxPerUnit);
+
+                // Mild dim outside the 9:16 phone viewport so cropping/margins are obvious at a glance
+                Color shadeCol = new Color(0.08f, 0.06f, 0.04f, 0.28f);
+                FillGuideShadeRect(0f, 0f, localCanvasRect.width, Mathf.Min(localCanvasRect.height, phoneRect.y), shadeCol);
+                float by = Mathf.Max(0f, phoneRect.yMax);
+                FillGuideShadeRect(0f, by, localCanvasRect.width, localCanvasRect.height - by, shadeCol);
+                float midY = Mathf.Max(0f, phoneRect.y);
+                float midH = Mathf.Max(0f, Mathf.Min(localCanvasRect.height, phoneRect.yMax) - midY);
+                FillGuideShadeRect(0f, midY, Mathf.Min(localCanvasRect.width, phoneRect.x), midH, shadeCol);
+                float rx = Mathf.Max(0f, phoneRect.xMax);
+                FillGuideShadeRect(rx, midY, localCanvasRect.width - rx, midH, shadeCol);
+
+                Handles.color = new Color(0.95f, 0.90f, 0.78f, 0.85f);
+                DrawDottedRect(phoneRect, 5f);
+
+                // Top HUD & Bottom action bar zones (matching TabletopBackground 0.18*ortho & 0.21*ortho)
+                float hudTopY = phoneRect.y + phoneOrtho * 0.18f * pxPerUnit;
+                float hudBotY = phoneRect.yMax - phoneOrtho * 0.21f * pxPerUnit;
+                Handles.color = new Color(1f, 0.85f, 0.45f, 0.38f);
+                Handles.DrawDottedLine(new Vector2(phoneRect.x, hudTopY), new Vector2(phoneRect.xMax, hudTopY), 4f);
+                Handles.DrawDottedLine(new Vector2(phoneRect.x, hudBotY), new Vector2(phoneRect.xMax, hudBotY), 4f);
+
+                _guideLabelStyle.normal.textColor = new Color(0.98f, 0.94f, 0.84f, 0.92f);
+                GUI.Label(new Rect(phoneRect.x + 6f, phoneRect.y + 4f, 165f, 16f), $"Phone 9:16  •  {Mathf.RoundToInt(zoomRatio * 100f)}%", _guideLabelStyle);
+                _guideLabelStyle.normal.textColor = new Color(1f, 0.86f, 0.50f, 0.72f);
+                GUI.Label(new Rect(phoneRect.xMax - 64f, hudTopY - 15f, 60f, 14f), "HUD Zone", _guideLabelStyle);
+                GUI.Label(new Rect(phoneRect.xMax - 68f, hudBotY + 2f, 64f, 14f), "Bottom UI", _guideLabelStyle);
+            }
+        }
+
+        private static void FillGuideShadeRect(float x, float y, float w, float h, Color fill)
+        {
+            if (w <= 0.5f || h <= 0.5f) return;
+            Handles.DrawSolidRectangleWithOutline(new Rect(x, y, w, h), fill, Color.clear);
+        }
+
+        private static void DrawDottedRect(Rect r, float dashSize)
+        {
+            Vector3 tl = new Vector3(r.xMin, r.yMin, 0f);
+            Vector3 tr = new Vector3(r.xMax, r.yMin, 0f);
+            Vector3 br = new Vector3(r.xMax, r.yMax, 0f);
+            Vector3 bl = new Vector3(r.xMin, r.yMax, 0f);
+            Handles.DrawDottedLine(tl, tr, dashSize);
+            Handles.DrawDottedLine(tr, br, dashSize);
+            Handles.DrawDottedLine(br, bl, dashSize);
+            Handles.DrawDottedLine(bl, tl, dashSize);
+        }
+
+        private void ComputeCanvasLayout(Rect rect, out Vector2 originGui, out float pxPerUnit, out Rect matRect)
+        {
+            Bounds boardBounds = GetActiveEditorBoardBounds();
+            Vector2 worldCenter = new Vector2(boardBounds.center.x, boardBounds.center.y);
+            GetMatPadding(out float padX, out float padY);
+            float matHalfUnitsW = Mathf.Max(2.40f, boardBounds.extents.x + padX * 0.5f);
+            float matHalfUnitsH = Mathf.Max(1.775f, boardBounds.extents.y + padY * 0.5f);
+
+            Vector2 viewCenter = worldCenter;
+            float fitHalfW = matHalfUnitsW;
+            float fitHalfH = matHalfUnitsH;
+
+            if (_level != null && _level.freePlacement && _showPhoneFrameGuide)
+            {
+                ComputePhoneCameraFrame(boardBounds, out Vector2 phoneCenter, out float phoneOrtho, out float phoneAspect, out _);
+                float phoneHalfW = phoneOrtho * phoneAspect;
+                float phoneHalfH = phoneOrtho;
+
+                float minX = Mathf.Min(worldCenter.x - matHalfUnitsW, phoneCenter.x - phoneHalfW) - 0.18f;
+                float maxX = Mathf.Max(worldCenter.x + matHalfUnitsW, phoneCenter.x + phoneHalfW) + 0.18f;
+                float minY = Mathf.Min(worldCenter.y - matHalfUnitsH, phoneCenter.y - phoneHalfH) - 0.18f;
+                float maxY = Mathf.Max(worldCenter.y + matHalfUnitsH, phoneCenter.y + phoneHalfH) + 0.18f;
+
+                viewCenter = new Vector2((minX + maxX) * 0.5f, (minY + maxY) * 0.5f);
+                fitHalfW = Mathf.Max(2.40f, (maxX - minX) * 0.5f);
+                fitHalfH = Mathf.Max(2.40f, (maxY - minY) * 0.5f);
+            }
 
             const float sideMargin = 18f;
             const float topMargin = 40f;
@@ -3339,47 +4046,34 @@ namespace UntangleCat.Editor
 
             float availW = Mathf.Max(40f, rect.width - sideMargin * 2f);
             float availH = Mathf.Max(40f, rect.height - (topMargin + bottomMargin));
-            float scaleX = availW / (matHalfUnitsW * 2f);
-            float scaleY = availH / (matHalfUnitsH * 2f);
+            float scaleX = availW / (fitHalfW * 2f);
+            float scaleY = availH / (fitHalfH * 2f);
             pxPerUnit = Mathf.Clamp(Mathf.Min(scaleX, scaleY), 16f, 110f);
 
-            float matCenterX = rect.x + rect.width * 0.5f;
-            float matCenterY = rect.y + topMargin + availH * 0.5f;
+            float viewCenterX = rect.x + rect.width * 0.5f;
+            float viewCenterY = rect.y + topMargin + availH * 0.5f;
+            originGui = new Vector2(
+                viewCenterX - viewCenter.x * pxPerUnit,
+                viewCenterY + viewCenter.y * pxPerUnit);
+
+            Vector2 matTopLeft = WorldToGui(new Vector2(worldCenter.x - matHalfUnitsW, worldCenter.y + matHalfUnitsH), originGui, pxPerUnit);
             matRect = new Rect(
-                matCenterX - matHalfUnitsW * pxPerUnit,
-                matCenterY - matHalfUnitsH * pxPerUnit,
+                matTopLeft.x,
+                matTopLeft.y,
                 matHalfUnitsW * 2f * pxPerUnit,
                 matHalfUnitsH * 2f * pxPerUnit);
-
-            originGui = new Vector2(
-                matCenterX - worldCenter.x * pxPerUnit,
-                matCenterY + worldCenter.y * pxPerUnit);
         }
 
         private static Bounds ComputeLevelWorldBounds(LevelData level)
         {
-            if (level == null || level.strands == null || level.strands.Count == 0)
-            {
-                return new Bounds(Vector3.zero, new Vector3(6f, 6f, 0f));
-            }
-            Bounds b = new Bounds(level.strands[0].startPos, Vector3.zero);
-            for (int i = 0; i < level.strands.Count; i++)
-            {
-                YarnStrandData s = level.strands[i];
-                if (s.HasPath)
-                {
-                    for (int p = 0; p < s.path.Length; p++) b.Encapsulate(s.path[p]);
-                }
-                else
-                {
-                    b.Encapsulate(s.startPos);
-                    b.Encapsulate(s.endPos);
-                    b.Encapsulate(BezierUtility.Evaluate(s, 0.25f));
-                    b.Encapsulate(BezierUtility.Evaluate(s, 0.50f));
-                    b.Encapsulate(BezierUtility.Evaluate(s, 0.75f));
-                }
-            }
-            return b;
+            BezierUtility.ComputeBoardExtents(
+                level,
+                out Vector2 center,
+                out Vector2 size,
+                LevelCatalog.GridStep,
+                DefaultFreeAreaWidth,
+                DefaultFreeAreaHeight);
+            return new Bounds(center, new Vector3(size.x, size.y, 0f));
         }
 
         private static Vector2 WorldToGui(Vector2 world, Vector2 center, float pxPerUnit)
@@ -3504,7 +4198,10 @@ namespace UntangleCat.Editor
                 blockRadius = src.blockRadius,
                 nodeScale = src.nodeScale,
                 freePlacement = src.freePlacement,
-                layerBlocking = src.layerBlocking
+                layerBlocking = src.layerBlocking,
+                upperLayerOnlyBlocking = src.upperLayerOnlyBlocking,
+                boardWidth = src.boardWidth,
+                boardHeight = src.boardHeight
             };
             if (src.strands != null)
             {
@@ -3531,7 +4228,10 @@ namespace UntangleCat.Editor
                 blockRadius = _level.blockRadius,
                 nodeScale = _level.nodeScale,
                 freePlacement = _level.freePlacement,
-                layerBlocking = _level.layerBlocking
+                layerBlocking = _level.layerBlocking,
+                upperLayerOnlyBlocking = _level.upperLayerOnlyBlocking,
+                boardWidth = _level.boardWidth,
+                boardHeight = _level.boardHeight
             };
             for (int i = 0; i < _level.strands.Count; i++)
             {
@@ -3569,6 +4269,9 @@ namespace UntangleCat.Editor
             _level.nodeScale = snap.nodeScale;
             _level.freePlacement = snap.freePlacement;
             _level.layerBlocking = snap.layerBlocking;
+            _level.upperLayerOnlyBlocking = snap.upperLayerOnlyBlocking;
+            _level.boardWidth = snap.boardWidth;
+            _level.boardHeight = snap.boardHeight;
             _level.strands.Clear();
             for (int i = 0; i < snap.strands.Count; i++)
             {

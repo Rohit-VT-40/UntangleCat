@@ -326,34 +326,8 @@ namespace UntangleCat.Editor
 
         private Bounds ComputeBoardBounds(LevelData level)
         {
-            if (level.strands == null || level.strands.Count == 0)
-            {
-                float w = Mathf.Max(2f, (Mathf.Max(3, level.gridCols) - 1) * LevelCatalog.GridStep);
-                float h = Mathf.Max(2f, (Mathf.Max(3, level.gridRows) - 1) * LevelCatalog.GridStep);
-                return new Bounds(Vector3.zero, new Vector3(w, h, 0f));
-            }
-
-            Bounds b = new Bounds(level.strands[0].startPos, Vector3.zero);
-            for (int i = 0; i < level.strands.Count; i++)
-            {
-                YarnStrandData s = level.strands[i];
-                if (s.HasPath)
-                {
-                    for (int p = 0; p < s.path.Length; p++)
-                    {
-                        b.Encapsulate(s.path[p]);
-                    }
-                }
-                else
-                {
-                    b.Encapsulate(s.startPos);
-                    b.Encapsulate(s.endPos);
-                    b.Encapsulate(BezierUtility.Evaluate(s, 0.25f));
-                    b.Encapsulate(BezierUtility.Evaluate(s, 0.50f));
-                    b.Encapsulate(BezierUtility.Evaluate(s, 0.75f));
-                }
-            }
-            return b;
+            BezierUtility.ComputeBoardExtents(level, out Vector2 center, out Vector2 size, LevelCatalog.GridStep);
+            return new Bounds(center, new Vector3(size.x, size.y, 0f));
         }
 
         private void BuildTabletop(

@@ -168,6 +168,11 @@ namespace UntangleCat.Data
                 case "red": return LockRedColor;
                 case "green": return LockGreenColor;
                 case "blue": return LockBlueColor;
+                case "cyan": return Hex("#45B8D9");
+                case "pink": return Hex("#EE6592");
+                case "gold": return Hex("#EBB52D");
+                case "lime": return Hex("#84CA3E");
+                case "teal": return Hex("#28A99E");
                 default:
                     if (trimmed.StartsWith("#", StringComparison.Ordinal) &&
                         ColorUtility.TryParseHtmlString(trimmed, out Color parsed))
